@@ -50,7 +50,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
         <div className="board-center">
           <div className="community-cards">
             {Array.from({ length: 5 }).map((_, i) => (
-              <CardComponent key={i} card={state.communityCards[i] ?? null} faceDown={i >= state.communityCards.length} />
+              <CardComponent key={i} card={state.communityCards[i] ?? null} faceDown={i >= state.communityCards.length} animDelay={i * 100} />
             ))}
           </div>
           {pot > 0 && <div className="pot-display">Pot: {fmtChips(pot)}</div>}

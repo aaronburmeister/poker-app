@@ -1,9 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import type { Card, Rank } from '@poker/shared';
 
 interface Props {
   card: Card | null;
   faceDown?: boolean;
   small?: boolean;
+  animDelay?: number;
 }
 
 const SUIT_SYMBOL: Record<string, string> = {
@@ -19,7 +21,17 @@ function displayRank(rank: Rank): string {
   return rank === 'T' ? '10' : rank;
 }
 
-export function CardComponent({ card, faceDown, small }: Props) {
+export function CardComponent({ card, faceDown, small, animDelay = 0 }: Props) {
+  const [flipping, setFlipping] = useState(false);
+  const prevFaceDown = useRef(faceDown);
+
+  useEffect(() => {
+    if (prevFaceDown.current && !faceDown) {
+      setFlipping(true);
+    }
+    prevFaceDown.current = faceDown;
+  }, [faceDown]);
+
   if (!card || faceDown) {
     return <div className={`card card-back ${small ? 'card-small' : ''}`} />;
   }
@@ -29,7 +41,11 @@ export function CardComponent({ card, faceDown, small }: Props) {
   const rank = displayRank(card.rank);
 
   return (
-    <div className={`card card-face ${red ? 'card-red' : 'card-black'} ${small ? 'card-small' : ''}`}>
+    <div
+      className={`card card-face ${red ? 'card-red' : 'card-black'} ${small ? 'card-small' : ''} ${flipping ? 'card-flip-in' : ''}`}
+      style={flipping ? { animationDelay: `${animDelay}ms` } : undefined}
+      onAnimationEnd={() => setFlipping(false)}
+    >
       <span className="card-corner card-tl">{rank}<br />{symbol}</span>
       <span className="card-center">{symbol}</span>
       <span className="card-corner card-br">{rank}<br />{symbol}</span>

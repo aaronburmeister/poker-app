@@ -111,9 +111,31 @@ Explain how your play should change depending on where you sit. Position may be 
 
 ## Phase 4 — Better bots
 
+### Bet sizing, stack depth and multiway pots
+Bots mostly ignore how big a bet is. `BotPlayer` compares the bet to the pot (pot odds) in only one branch, for "marginal" hands. A "decent" or "strong" hand calls **any** amount, including an all-in for the whole stack. Baseline from a simulation of every starting hand, with the bot in the big blind, 50 BB deep (December 2026):
+
+| Personality | Calls one all-in | Calls **two** all-ins | Calls a min-raise |
+|---|---|---|---|
+| Nit | 15% | 25% | 18% |
+| TAG | 19% | 36% | 42% |
+| LAG | 44% | 50% | 50% |
+| Calling Station | 37% | 37% | 100% |
+| Maniac | 100% | 100% | 100% |
+
+Bots call *more* often against two all-ins than against one, because the extra chips improve the pot odds while the hand's strength score stays the same. A LAG calls a 50 BB shove about as often as a min-raise.
+
+- [ ] **Price every call.** Compare the hand's *equity* (chance of winning) with the pot odds in every branch, not just for marginal hands. Make the "decent hand" branch fold to large bets.
+- [ ] **Equity drops with each opponent.** Going all-in against two players needs a much stronger hand than against one. Count everyone still in the pot, all-in players included, and use multiway equity (the Odds Assistant's `multiwayPreflopEquity` is a starting point).
+- [ ] **Read the bet size.** A big bet or shove represents a stronger range than a min-raise, so narrow the assumed range as the bet grows relative to the pot and the stacks. Ideally do this per opponent: a Maniac's shove is far wider than a Nit's, so calling a Maniac lighter is *correct*. That's a good lesson for learners to see.
+- [ ] **Only bluff with bets, never with calls.** The bluff roll adds +0.3 to hand strength for *every* decision, so a LAG "bluffs" by calling an all-in with junk 22% of the time.
+- [ ] **Stack depth.** Play differently when short (push or fold at ≤ 15 BB) and when deep, and weigh stack-to-pot ratio after the flop. The current scaling for how much of the stack a call commits only applies to marginal hands.
+- [ ] **Cap re-raise wars.** Two aggressive bots re-raise each other until someone is all-in, because the strong-hand branch always re-raises. Require stronger hands for each 4-bet and 5-bet, even for a Maniac.
+- [ ] **A bot test harness.** Turn the simulation above into a test that checks each personality's calling and raising ranges stay within target bands, so tuning one personality can't quietly break another.
+
+### Other improvements
 - [ ] **Relative hand strength after the flop.** Today it's `handRank / 8`, so a TAG folds two pair to any bet about 90% of the time, and a Nit folds trips. A pair that comes from the board is scored the same as top pair. Use Monte Carlo equity, or at least handle top/middle/bottom pair, kickers, and draws.
 - [ ] **Commit to a plan for the whole hand.** The bluff roll is independent at every decision, so bots bet a bluff on the flop and then give up at random. Roll once per hand per personality.
-- [ ] **Position and multiway awareness**: open wider on the button, tighter early, and bluff less into several opponents.
+- [ ] **Position awareness**: open wider on the button, tighter early, and bluff less into several opponents.
 - [ ] **Realistic preflop sizing**: bots open to about 2 BB. Use 2.5–3 BB, plus 1 BB for each limper.
 - [ ] **Difficulty levels.** The `BotDifficulty` type exists but only has `'easy'`. Personality and difficulty could be separate settings.
 - [ ] **Vary bot timing**: think longer on big decisions and snap-check obvious ones. It makes bots feel human, and it can act as a learnable "tell".

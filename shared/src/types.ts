@@ -125,6 +125,11 @@ export interface GameState {
   canRaise: boolean;
   winners?: WinnerInfo[];
   handNumber: number;
+  /**
+   * Which game this is in the room: 1 for the first, +1 for each rematch (0 in the lobby
+   * before the first game). With handNumber, identifies a hand across rematches.
+   */
+  gameNumber: number;
   lastAction?: LastAction;
   /** Actions taken by each player this betting round — cleared when the street advances */
   roundActions: Record<string, LastAction>;

@@ -3,11 +3,14 @@ import type { GameState, PlayerStats } from '@poker/shared';
 import { MIN_HANDS_FOR_READ, PERSONALITIES, readStyle, statLine } from '@poker/shared';
 import { socket } from '../socket';
 import { PlayerStatsModal } from './PlayerStatsModal';
+import { SessionSummaryCard } from './SessionSummaryCard';
+import type { SessionData } from '../learning/sessionSummary';
 import { fmtAf, fmtPct, STYLE_COLOR } from '../learning/statsGuide';
 
 interface Props {
   state: GameState;
   onLeave: () => void;
+  session: SessionData | null;
 }
 
 function ordinal(n: number): string {
@@ -45,7 +48,7 @@ function StandingStats({ stats, botPersonality }: { stats: PlayerStats | undefin
   );
 }
 
-export function GameOver({ state, onLeave }: Props) {
+export function GameOver({ state, onLeave, session }: Props) {
   const [error, setError] = useState('');
   const [statsOpen, setStatsOpen] = useState(false);
   const info = state.gameOver;
@@ -65,6 +68,7 @@ export function GameOver({ state, onLeave }: Props) {
     <div className="menu-container game-over">
       <h1 className="menu-title">{iWon ? 'You win!' : 'Game over'}</h1>
       <p className="menu-subtitle">🏆 {info.winnerName} has all the chips</p>
+      <SessionSummaryCard session={session} />
       <div className="lobby-box">
         <ol className="standings">
           {info.standings.map(s => {

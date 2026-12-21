@@ -241,6 +241,7 @@ export class GameEngine {
       canRaise: viewer !== undefined && viewer.status === 'active' && this.canRaise(viewer),
       winners: this.winners,
       handNumber: this.handNumber,
+      gameNumber: 0, // set by the room
       lastAction: this.lastAction,
       roundActions: Object.fromEntries(this.roundActions),
       handLog: this.handLog,

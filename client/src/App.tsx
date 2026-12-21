@@ -8,17 +8,22 @@ import type { CompletedHand } from './components/HandHistoryPanel';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { clearSeat, loadSeat } from './session';
 import { captureDecision, reviewDecisions, type DecisionSnapshot } from './learning/handReview';
+import {
+  emptySession, loadSessionData, recordGameOver, recordHand, saveSessionData, type SessionData,
+} from './learning/sessionSummary';
 
 export default function App() {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [handHistory, setHandHistory] = useState<CompletedHand[]>([]);
   const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [sessionData, setSessionData] = useState<SessionData | null>(loadSessionData);
   const lastSavedHand = useRef<number>(0);
   /** Advice snapshots for your decisions this hand, keyed by hand number and log position */
   const decisions = useRef(new Map<string, DecisionSnapshot>());
 
   useEffect(() => { saveSettings(settings); }, [settings]);
+  useEffect(() => { saveSessionData(sessionData); }, [sessionData]);
 
   useEffect(() => {
     // Every (re)connection — page refresh or dropped network — reclaims our seat if we had one
@@ -36,6 +41,10 @@ export default function App() {
 
     socket.on('connect', onConnect);
     socket.on('game_state', state => {
+      // A new seat (another room, or rejoining as someone else) starts a new session
+      const seatKey = `${state.roomCode}:${state.myPlayerId}`;
+      const forSeat = (s: SessionData | null) => (s && s.seatKey === seatKey ? s : emptySession(seatKey));
+
       if (state.phase === 'waiting') {
         // Lobby (new game or rematch): hand numbers start over
         lastSavedHand.current = 0;
@@ -57,6 +66,20 @@ export default function App() {
         const myCards = me?.cards.filter((c): c is NonNullable<typeof c> => c !== null) ?? [];
         const mySnapshots = [...decisions.current.values()].filter(d => d.handNumber === state.handNumber);
         decisions.current.clear();
+        const review = reviewDecisions(mySnapshots, state.handLog, state.myPlayerId);
+        if (me && myCards.length === 2) {
+          const winnings = state.winners
+            .filter(w => w.playerId === state.myPlayerId)
+            .reduce((sum, w) => sum + w.amount, 0);
+          setSessionData(s => recordHand(forSeat(s), {
+            gameNumber: state.gameNumber,
+            handNumber: state.handNumber,
+            bigBlind: state.bigBlindAmount,
+            winnings,
+            contributed: me.totalBetThisHand,
+            review,
+          }));
+        }
         setHandHistory(prev => [
           {
             handNumber: state.handNumber,
@@ -67,10 +90,14 @@ export default function App() {
             eliminatedPlayers: state.eliminatedThisHand ?? [],
             myCards: myCards.length === 2 ? myCards : undefined,
             myPosition: me?.position,
-            review: reviewDecisions(mySnapshots, state.handLog, state.myPlayerId),
+            review,
           },
           ...prev,
         ]);
+      }
+      if (state.phase === 'finished' && state.gameOver) {
+        const iWon = state.gameOver.winnerId === state.myPlayerId;
+        setSessionData(s => recordGameOver(forSeat(s), state.gameNumber, iWon));
       }
       setGameState(state);
       setError(null);
@@ -100,8 +127,14 @@ export default function App() {
     clearSeat();
     lastSavedHand.current = 0;
     setHandHistory([]);
+    setSessionData(null);
     setGameState(null);
   }
+
+  // Only show the summary for the seat we're in now
+  const mySession = gameState && sessionData?.seatKey === `${gameState.roomCode}:${gameState.myPlayerId}`
+    ? sessionData
+    : null;
 
   const phase = gameState?.phase;
 
@@ -115,9 +148,15 @@ export default function App() {
       {!gameState || phase === 'waiting' ? (
         <MainMenu gameState={gameState} onLeave={leaveTable} />
       ) : phase === 'finished' ? (
-        <GameOver state={gameState} onLeave={leaveTable} />
+        <GameOver state={gameState} onLeave={leaveTable} session={mySession} />
       ) : (
-        <PokerTable state={gameState} handHistory={handHistory} settings={settings} onSettingsChange={setSettings} />
+        <PokerTable
+          state={gameState}
+          handHistory={handHistory}
+          settings={settings}
+          onSettingsChange={setSettings}
+          session={mySession}
+        />
       )}
     </div>
   );

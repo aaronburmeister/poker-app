@@ -1,4 +1,6 @@
-import type { LastAction, PlayerState } from '@poker/shared';
+import type { LastAction, PlayerState, Position } from '@poker/shared';
+import { POSITION_NAMES } from '@poker/shared';
+import { GUIDE_BY_ID, guideFor } from '../learning/positionGuide';
 import { CardComponent } from './CardComponent';
 
 interface Props {
@@ -6,6 +8,13 @@ interface Props {
   isCurrentTurn: boolean;
   isSelf: boolean;
   lastAction?: LastAction;
+  headsUp: boolean;
+}
+
+function badgeVariant(position: Position): string {
+  if (position === 'BTN') return 'button';
+  if (position === 'SB' || position === 'BB') return 'blind';
+  return 'seat';
 }
 
 function fmtChips(n: number): string {
@@ -24,7 +33,7 @@ function formatActionLabel(action: LastAction): string {
   }
 }
 
-export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction }: Props) {
+export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp }: Props) {
   const isFolded = player.status === 'folded';
   const isAllIn = player.status === 'all-in';
   const isOut = player.status === 'sitting-out';
@@ -38,10 +47,11 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction }: Props)
   // Don't show action label when a permanent status badge already covers it
   const actionLabel = isLastActor && !isFolded && !isOut ? formatActionLabel(lastAction!) : null;
 
-  let badge = '';
-  if (player.isDealer) badge = 'D';
-  else if (player.isSmallBlind) badge = 'SB';
-  else if (player.isBigBlind) badge = 'BB';
+  const position = player.position;
+  const positionTip = position
+    ? `${POSITION_NAMES[position]}${headsUp && position === 'BTN' ? ' (also the small blind)' : ''}: ` +
+      GUIDE_BY_ID[guideFor(position, headsUp)].summary
+    : undefined;
 
   return (
     <div
@@ -53,7 +63,11 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction }: Props)
         isOut ? 'player-seat--out' : '',
       ].filter(Boolean).join(' ')}
     >
-      {badge && <div className="dealer-badge">{badge}</div>}
+      {position && (
+        <div className={`position-badge position-badge--${badgeVariant(position)}`} title={positionTip}>
+          {position}
+        </div>
+      )}
 
       <div className="player-cards">
         {player.cards.length === 0 ? (

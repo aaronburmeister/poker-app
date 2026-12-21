@@ -43,53 +43,18 @@ All bugs from the December 2026 code review are fixed. Each one has a regression
 
 ## Phase 2 — Learn: positional play
 
-### Position guide
-Explain how your play should change depending on where you sit. Position may be the most important strategy idea that the app doesn't teach yet.
+### Position guide ✅
+Explains how your play should change depending on where you sit.
 
-**Where it shows up**
-- **Position badges on every seat**: BTN, SB, BB, UTG, HJ, CO. Today only D, SB, and BB are shown.
-- **A "Position" row in the Odds Assistant**, with the blurb for your current seat available to expand.
-- **A "Position Guide" modal**, opened from the table next to the Hand Rankings button and using the same pattern.
-- **Position-aware recommendations**: feed position into the preflop advice. Today it's ignored, so the assistant gives the same advice for a hand under the gun and on the button.
+- [x] **Position badges on every seat** (BTN, SB, BB, UTG, UTG+1, UTG+2, LJ, HJ, CO), worked out by the server for each hand. Short tables drop the early seats first, and heads-up the button is also the small blind. Hover a badge for a one-line tip.
+- [x] **Position Guide** (bottom-right, next to Hand Rankings): why position matters, a tab for each seat group (early, middle, cutoff, button, small blind, big blind, heads-up) with tips, and that seat's chart with your hand outlined.
+- [x] **Odds Assistant "Position" row**: your seat, a one-line tip, a link to its guide tab, and whether your hand is in the chart that applies right now.
+- [x] **Position-aware preflop advice**: when it folds to you, raise hands in your seat's opening range and fold the rest (raise-or-fold from the small blind); defend the big blind against one small raise using the defending chart; opening sizes add 1 BB per limper.
 
-**Implementation notes**
-- Compute a `position` label on the server, where seat order and blinds are known, and add it to `PlayerState`. Handle heads-up (the button is also the small blind) and short-handed tables, where the early seats drop away first.
-- Seat names by distance from the button: `BTN` → `CO` → `HJ` → `UTG+n` / `UTG`. At 6 players: UTG, HJ, CO, BTN, SB, BB.
-
-**Draft copy**
-
-> **Why position matters.** Acting after your opponents gives you *information* (you see what they do before you decide) and *control* (you decide how big the pot gets on each street). The same hand is worth more on the button than under the gun.
->
-> Preflop, the player to the left of the big blind acts first, and the big blind acts last. On every street after that, the first remaining player left of the button acts first, and the button acts last.
-
-> **Dealer (Button) — the best seat.** You act last on the flop, turn and river in every hand you play.
-> - When the action folds to you, open-raise the widest range at the table: roughly 40–50% of hands at a 6-handed table.
-> - Stealing the blinds pays off by itself. Only two players are left to act, and both will be out of position against you.
-> - After the flop, use your position. Bet when checked to, take free cards with draws, and check behind with medium-strength hands to keep the pot small.
-
-> **Small Blind — the worst seat after the flop.** You act first on every street after the flop.
-> - You've already put in half a bet, which makes calling tempting. Resist it. Limping just lets the big blind raise you, or see a cheap flop with position on you.
-> - Play *raise or fold*. If the action folds to you, raise a solid range (around 35–40%). Otherwise fold most hands.
-> - Facing a raise, re-raise (3-bet) your strong hands instead of calling. Calling leaves you squeezed between the raiser and the big blind, and you'll play the pot out of position.
-
-> **Big Blind — the best price, but a poor seat.** You already have a full bet in and you act last before the flop. After the flop, you'll be out of position against everyone except the small blind.
-> - If nobody raised, you can check and see the flop for free. **Never fold when you can check.**
-> - Against a single small raise, especially from the button or small blind, defend widely. Calling a 2.5 BB open needs only about 27% equity.
-> - Against raises from early seats, or a raise with callers, tighten up. Those ranges are stronger, and you'll be out of position against several players.
-> - After the flop you act first, so check-raising is your main weapon.
-
-> **Other seats — tighten up the earlier you act.**
-> - **Early (UTG):** the most players still to act behind you. Play the tightest range, about 12–18%: good pairs, AK–AJ, KQ, and suited aces. Avoid hands that play badly against a re-raise.
-> - **Middle (Hijack):** loosen up slightly, to about 20%.
-> - **Cutoff (just before the button):** the second-best seat. Open about 25–30%. If the button folds, you'll have position after the flop.
-> - **Short-handed tables:** with fewer players, every seat is effectively "later", so widen every range.
-
-> **Heads-up.** The dealer posts the small blind and acts *first* before the flop, but *last* on every street after it. Play most hands from the button, and defend the big blind widely.
-
-*The percentages are rough guides for a 6-handed table with deep stacks. In a tournament, short stacks narrow ranges toward push-or-fold play.*
+The guide text lives in `client/src/learning/positionGuide.ts`. The charts are in `shared/src/ranges.ts`, written in standard range shorthand (`22+, A2s+, KTs+, AJo+`) so bots can use them later.
 
 ### More learning features
-- [ ] **Preflop range charts**: a 13×13 grid for each position that highlights where your current hand falls.
+- [x] **Preflop range charts**: a 13×13 grid for each position that highlights where your current hand falls (in the Position Guide). Possible next step: charts for facing a raise (3-bet or fold, by position).
 - [ ] **Post-hand review**: in the hand history, show what the Odds Assistant would have recommended at each decision next to what you actually did. Record your own hole cards in the history even when you fold (they're missing today).
 - [ ] **Opponent stats (HUD)**: VPIP, PFR, and aggression for each bot over the session. You learn to *spot* a Nit or a Maniac from their numbers instead of reading the label.
 - [ ] **Drill mode**: show a spot (cards, position, action so far) and ask for fold/call/raise, then explain the answer. No full hand needed.
@@ -101,7 +66,7 @@ Explain how your play should change depending on where you sit. Position may be 
 
 - [ ] **Monte Carlo equity** in a Web Worker, against random hands or a range estimated from the action. It replaces both the fixed made-hand equity table and the rule-of-2/4 estimate for draws. The panel already enumerates every runout for the hand distribution, so the building blocks are there.
 - [ ] **Count raises from the action log** instead of guessing from `currentBet / BB`. A standard 3-bet (about 7.5 BB) is classified as an open raise today, so the 3-bet advice almost never triggers.
-- [ ] **Open-raise unopened pots.** "Strong" hands are currently told to *call* (limp) when nobody has raised. Combine this with position (Phase 2).
+- [ ] **Isolate limpers.** Pots where everyone folded to you now use the position charts (Phase 2). After one or more limps, "Strong" hands are still told to call. Raise to isolate instead (the sizing already adds 1 BB per limper).
 - [ ] **Base implied odds and stack depth on the effective stack.** "Up to X more at stake" currently adds up every opponent's whole stack, even though you can never win more than your own stack from each of them.
 - [ ] **Stack-to-pot ratio (SPR)** and **board texture** (dry vs. wet, paired, monotone) in postflop advice.
 - [ ] **Clamp suggested bet sizes** to the legal minimum raise. Half-pot can be below it in small pots.

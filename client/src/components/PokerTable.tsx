@@ -11,6 +11,8 @@ import type { Settings } from '../settings';
 import { OddsPanel } from './OddsPanel';
 import { PositionGuide } from './PositionGuide';
 import { PlayerStatsModal } from './PlayerStatsModal';
+import { SessionSummaryCard } from './SessionSummaryCard';
+import type { SessionData } from '../learning/sessionSummary';
 import { guideFor, type GuideId } from '../learning/positionGuide';
 
 interface Props {
@@ -18,6 +20,7 @@ interface Props {
   handHistory: CompletedHand[];
   settings: Settings;
   onSettingsChange: (s: Settings) => void;
+  session: SessionData | null;
 }
 
 function fmtChips(n: number): string {
@@ -43,10 +46,11 @@ function seatCoordinates(players: PlayerState[], myId: string): { x: number; y: 
   });
 }
 
-export function PokerTable({ state, handHistory, settings, onSettingsChange }: Props) {
+export function PokerTable({ state, handHistory, settings, onSettingsChange, session }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState<GuideId | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [sessionOpen, setSessionOpen] = useState(false);
   const seatCoords = seatCoordinates(state.players, state.myPlayerId);
   const pot = totalPot(state);
 
@@ -128,6 +132,9 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
 
       {/* Reference guides */}
       <div className="guide-buttons">
+        <button className="rankings-btn" onClick={() => setSessionOpen(true)}>
+          Session
+        </button>
         <button className="rankings-btn" onClick={() => setStatsOpen(true)}>
           Player Stats
         </button>
@@ -137,6 +144,17 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
         <HandRankingsGuide />
       </div>
       {statsOpen && <PlayerStatsModal state={state} onClose={() => setStatsOpen(false)} />}
+      {sessionOpen && (
+        <div className="rankings-overlay" onClick={() => setSessionOpen(false)}>
+          <div className="rankings-modal session-modal" onClick={e => e.stopPropagation()}>
+            <div className="rankings-header">
+              <span className="rankings-title">Your session</span>
+              <button className="rankings-close" onClick={() => setSessionOpen(false)} aria-label="Close session summary">✕</button>
+            </div>
+            <SessionSummaryCard session={session} />
+          </div>
+        </div>
+      )}
       {guideOpen && (
         <PositionGuide
           selected={guideOpen}

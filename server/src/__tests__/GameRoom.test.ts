@@ -38,6 +38,7 @@ describe('GameRoom — game over', () => {
 
     const s = room.getStateForPlayer(hostId);
     expect(s.phase).toBe('finished');
+    expect(s.gameNumber).toBe(1);
     expect(s.gameOver!.standings.map(x => x.place)).toEqual([1, 2]);
     expect(s.players.map(p => p.chips).sort((a, b) => a - b)).toEqual([0, 400]);
     expect(() => room.startGame(hostId)).toThrow(/rematch/);
@@ -47,8 +48,10 @@ describe('GameRoom — game over', () => {
     expect(lobby.phase).toBe('waiting');
     expect(lobby.gameOver).toBeUndefined();
     expect(lobby.players.map(p => p.chips)).toEqual([200, 200]);
+    expect(lobby.gameNumber).toBe(1); // still the game that just finished
     room.startGame(hostId);
     expect(room.getPhase()).toBe('preflop');
+    expect(room.getStateForPlayer(hostId).gameNumber).toBe(2);
   });
 
   it('only the host can start a rematch', () => {

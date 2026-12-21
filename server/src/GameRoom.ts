@@ -70,6 +70,8 @@ export class GameRoom {
   private engine: GameEngine | null = null;
   private bot = new BotPlayer();
   private handNumber = 0;
+  /** 1 for the first game in this room, +1 per rematch */
+  private gameNumber = 0;
   private dealerPlayerId: string | null = null;
   private currentBlindLevelIndex = 0;
   /** Player ids in the order they busted out */
@@ -234,6 +236,7 @@ export class GameRoom {
     if (this.isGameInProgress()) throw new Error('Game already in progress');
     if (this.gameOver) throw new Error('This game is over — start a rematch first');
     if (this.players.length < 2) throw new Error('Need at least 2 players');
+    this.gameNumber++;
     this.beginHand();
     this.changed();
   }
@@ -273,6 +276,7 @@ export class GameRoom {
     state.roomCode = this.roomCode;
     state.hostId = this._hostId;
     state.playerStats = Object.fromEntries(this.stats);
+    state.gameNumber = this.gameNumber;
     return state;
   }
 
@@ -563,6 +567,7 @@ export class GameRoom {
       isMyTurn: false,
       canRaise: false,
       handNumber: this.handNumber,
+      gameNumber: this.gameNumber,
       roundActions: {},
       handLog: [],
       showdownHands: {},

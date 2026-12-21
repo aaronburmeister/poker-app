@@ -58,7 +58,12 @@ The guide text lives in `client/src/learning/positionGuide.ts`. The charts are i
 - [x] **Post-hand review**: each hand in History records your hole cards and seat (even when you fold) and lists your decisions. Each one shows the board, what you did, the Odds Assistant's advice and reasoning, whether they match, and whether a bet was sized inside the suggestion. Works with the Odds Assistant panel on or off, and is included in Copy.
 - [x] **Opponent stats (HUD)**: the server tallies VPIP, PFR, AF and WTSD for every player over the session (`shared/src/stats.ts`). Each seat shows VPIP/PFR and the hand count. During play there are no style labels: reading players is the learner's job. The app's read (Nit, TAG, LAG, Calling Station, Maniac, after 15 hands) appears on the game-over screen. Looseness is judged against the table size, since everyone plays more hands short-handed. The **Player Stats** window explains each number and how to spot and play each style. Can be turned off in Settings. Stats carry over through rematches (a bot's reset if its personality changes). The game-over screen shows each player's numbers and read under their name, next to the bot's label.
 - [ ] **Drill mode**: show a spot (cards, position, action so far) and ask for fold/call/raise, then explain the answer. No full hand needed.
-- [ ] **Session summary**: hands played, win rate, biggest pot, and which recommendations you followed or ignored.
+- [x] **Session summary**: on the game-over screen and in a **Session** window during play.
+  - **Compliance score**: the share of your decisions that matched the Odds Assistant.
+  - **Win rate**: big blinds per 100 hands, plus hands won, games won and biggest pot.
+  - **Coaching lines**: your results when you followed the advice versus when you didn't, and your most common difference (e.g. "calling when the advice was to fold").
+  - **A title** from compliance × results, on a 3×3 grid: *The Professor*, *Robbed by the River*, *Clever Girl*, *Lucker Dog*, *Dubber*, and so on.
+  - Lasts across rematches and refreshes (`client/src/learning/sessionSummary.ts`).
 
 ---
 
@@ -103,6 +108,7 @@ Bots call *more* often against two all-ins than against one, because the extra c
 - [ ] **Commit to a plan for the whole hand.** The bluff roll is independent at every decision, so bots bet a bluff on the flop and then give up at random. Roll once per hand per personality.
 - [ ] **Position awareness**: open wider on the button, tighter early, and bluff less into several opponents.
 - [ ] **Realistic preflop sizing**: bots open to about 2 BB. Use 2.5–3 BB, plus 1 BB for each limper.
+- [ ] **Maniacs that raise.** The Maniac bot only raises preflop with hand strength ≥ 0.28 and limps everything else, so heads-up it can show PFR 0% over a dozen hands.
 - [ ] **Difficulty levels.** The `BotDifficulty` type exists but only has `'easy'`. Personality and difficulty could be separate settings.
 - [ ] **Vary bot timing**: think longer on big decisions and snap-check obvious ones. It makes bots feel human, and it can act as a learnable "tell".
 

@@ -22,25 +22,33 @@ poker/
 │       ├── HandEvaluator.ts  # Best 5-from-7 hand evaluation and comparison
 │       ├── GameEngine.ts     # Texas Hold'em state machine
 │       ├── BotPlayer.ts      # Rule-based bot AI
-│       ├── GameRoom.ts       # Room lifecycle and player management
-│       ├── RoomManager.ts    # Room registry and socket→player index
+│       ├── GameRoom.ts       # Room lifecycle: lobby, bot/turn timers, reconnects, game over
+│       ├── RoomManager.ts    # Room registry, socket→seat index, empty-room cleanup
+│       ├── validation.ts     # Parses and validates every client→server message
 │       └── index.ts          # Socket.io server entry point
 └── client/       # React UI
     └── src/
         ├── components/
-        │   ├── MainMenu.tsx        # Home, Create, Join, and Lobby screens
-        │   ├── PokerTable.tsx      # Main game view
-        │   ├── CardComponent.tsx   # Individual card rendering
-        │   ├── PlayerSeat.tsx      # Per-player area with cards, chips, badges
-        │   └── ActionPanel.tsx     # Fold / Check / Call / Raise / All-In controls
-        └── socket.ts               # Typed Socket.io client
+        │   ├── MainMenu.tsx          # Home, Create, Join, and Lobby screens
+        │   ├── PokerTable.tsx        # Main game view
+        │   ├── GameOver.tsx          # Final standings and rematch
+        │   ├── CardComponent.tsx     # Individual card rendering (with flip animation)
+        │   ├── PlayerSeat.tsx        # Per-player area with cards, chips, badges
+        │   ├── ActionPanel.tsx       # Fold / Check / Call / Raise / All-In controls
+        │   ├── OddsPanel.tsx         # Odds Assistant: equity, outs, pot odds, recommendations
+        │   ├── HandHistoryPanel.tsx  # Completed hands, copyable as text
+        │   ├── HandRankingsGuide.tsx # Hand rankings reference
+        │   └── SettingsModal.tsx     # Learning tools toggles
+        ├── settings.ts               # Settings (saved in localStorage)
+        ├── session.ts                # Seat credentials for reconnecting after a refresh
+        └── socket.ts                 # Typed Socket.io client
 ```
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 24+ (see `.tool-versions`)
 - npm 8+ (workspaces support)
 
 ### Install
@@ -70,6 +78,20 @@ npm run test:watch  # watch mode
 2. Other players click **Join Game** and enter the code.
 3. The host can add bots to fill empty seats.
 4. The host clicks **Start Game**.
+5. Play until one player has every chip; the host can then start a **Rematch**.
+
+Refreshing the page or briefly losing connection keeps your seat. If you're away when it's your turn, the game checks or folds for you after 15 seconds.
+
+### Learning tools
+
+Open **Settings** (⚙) at the table:
+
+- **Odds Assistant** shows pot odds, outs, equity estimates and a recommended action on your turn.
+- **Reveal all hands** shows every player's cards when a hand ends, including folded hands, so you can see what your opponents were playing. This is on by default; turn it off for standard poker rules.
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for known bugs, planned features, and longer-term ideas.
 
 ## Multiplayer / Hosting
 

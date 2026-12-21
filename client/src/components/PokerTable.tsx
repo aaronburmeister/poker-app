@@ -5,7 +5,8 @@ import { PlayerSeat } from './PlayerSeat';
 import { ActionPanel } from './ActionPanel';
 import { HandHistoryPanel, type CompletedHand } from './HandHistoryPanel';
 import { HandRankingsGuide } from './HandRankingsGuide';
-import { SettingsModal, type Settings } from './SettingsModal';
+import { SettingsModal } from './SettingsModal';
+import type { Settings } from '../settings';
 import { OddsPanel } from './OddsPanel';
 
 interface Props {
@@ -83,7 +84,11 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
       </div>
 
       {/* Action controls + odds panel */}
-      <ActionPanel state={state} />
+      {/* Keyed per decision so the raise slider resets to the new minimum each turn */}
+      <ActionPanel
+        key={`${state.handNumber}-${state.phase}-${state.currentPlayerIndex}-${state.currentBet}`}
+        state={state}
+      />
       {settings.showOdds && <OddsPanel state={state} />}
 
       {/* Phase indicator */}
@@ -98,7 +103,8 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
       {settingsOpen && (
         <SettingsModal
           settings={settings}
-          onChange={s => { onSettingsChange(s); setSettingsOpen(false); }}
+          onChange={onSettingsChange}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
 

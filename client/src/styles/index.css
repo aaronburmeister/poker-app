@@ -283,6 +283,36 @@ body {
   justify-content: flex-end;
 }
 
+/* ── Game over ───────────────────────────────────────────────────────────── */
+.standings {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.standing {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #0f172a;
+  border-radius: var(--radius);
+  padding: 10px 14px;
+}
+
+.standing-place {
+  width: 36px;
+  font-weight: 800;
+  color: var(--ui-muted);
+}
+
+.standing-name { font-weight: 600; }
+
+.standing--winner .standing-place,
+.standing--winner .standing-name { color: var(--chip-gold); }
+
+.standing--me { outline: 1px solid #2563eb; }
+
 /* ── Table layout ────────────────────────────────────────────────────────── */
 .table-container {
   width: 100vw;
@@ -598,6 +628,14 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.settings-section-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--ui-muted);
 }
 
 .settings-row {
@@ -997,6 +1035,7 @@ body {
 }
 
 .hh-player-name { font-weight: 700; color: #fff; }
+.hh-folded-hand { opacity: 0.6; }
 
 .hh-result {
   margin-top: 8px;

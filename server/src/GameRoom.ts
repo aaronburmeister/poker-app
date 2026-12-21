@@ -1,5 +1,7 @@
+import { randomBytes } from 'crypto';
 import type {
-  BotDifficulty, BotPersonalityId, GameState, PlayerAction, RoomOptions,
+  BotDifficulty, BotPersonalityId, GameOverInfo, GameState, PlayerAction, PlayerPreferences,
+  RoomOptions, Standing,
 } from '@poker/shared';
 import { GameEngine } from './GameEngine';
 import { BotPlayer } from './BotPlayer';
@@ -7,11 +9,34 @@ import { BotPlayer } from './BotPlayer';
 interface RoomPlayer {
   id: string;
   name: string;
-  socketId: string | null; // null for bots
+  socketId: string | null; // null for bots and disconnected humans
   isBot: boolean;
   chips: number;
   personality?: BotPersonalityId;
+  /** Secret that lets a human reclaim this seat after a refresh. Never sent to other players. */
+  token: string;
+  preferences: PlayerPreferences;
+  /** Disconnected long enough to have been auto-acted for; acts instantly until they return */
+  away: boolean;
 }
+
+export interface RoomTiming {
+  /** Pause before a bot acts */
+  botDelayMs: number;
+  /** Pause after a hand ends before the next one is dealt */
+  nextHandDelayMs: number;
+  /** How long a disconnected player's turn waits for them before auto check/fold */
+  disconnectGraceMs: number;
+  /** Delay before auto-acting for a player already marked away */
+  awayActDelayMs: number;
+}
+
+export const DEFAULT_TIMING: RoomTiming = {
+  botDelayMs: 1200,
+  nextHandDelayMs: 4000,
+  disconnectGraceMs: 15_000,
+  awayActDelayMs: 1000,
+};
 
 const ALL_PERSONALITY_IDS: BotPersonalityId[] = ['nit', 'calling_station', 'tag', 'lag', 'maniac'];
 
@@ -27,141 +52,215 @@ const BOT_NAMES = [
 let botNameIdx = 0;
 
 function generateId(): string {
-  return Math.random().toString(36).slice(2, 10);
+  return randomBytes(6).toString('hex');
 }
+
+function generateToken(): string {
+  return randomBytes(24).toString('hex');
+}
+
+const DEFAULT_PREFERENCES: PlayerPreferences = { revealAllHands: false };
 
 export class GameRoom {
   readonly roomCode: string;
-  readonly hostId: string;
   readonly options: RoomOptions;
+  private _hostId: string;
   private players: RoomPlayer[];
-  private engine: GameEngine | null;
-  private bot: BotPlayer;
-  private nextHandTimer: ReturnType<typeof setTimeout> | null;
-  private handNumber: number;
-  private dealerPlayerId: string | null;
-  private currentBlindLevelIndex: number;
+  private engine: GameEngine | null = null;
+  private bot = new BotPlayer();
+  private handNumber = 0;
+  private dealerPlayerId: string | null = null;
+  private currentBlindLevelIndex = 0;
+  /** Player ids in the order they busted out */
+  private eliminationOrder: string[] = [];
+  private gameOver: GameOverInfo | null = null;
+  private readonly timing: RoomTiming;
+  private nextHandTimer: ReturnType<typeof setTimeout> | null = null;
+  private turnTimer: ReturnType<typeof setTimeout> | null = null;
+  private turnTimerKey: string | null = null;
+  private destroyed = false;
 
-  constructor(roomCode: string, hostSocketId: string, hostName: string, options: RoomOptions) {
+  /** Called after every state change; the server re-broadcasts state */
+  onStateChange: (() => void) | null = null;
+
+  constructor(
+    roomCode: string,
+    hostSocketId: string,
+    hostName: string,
+    options: RoomOptions,
+    timing: Partial<RoomTiming> = {},
+  ) {
     this.roomCode = roomCode;
     this.options = options;
-    this.bot = new BotPlayer();
-    this.engine = null;
-    this.nextHandTimer = null;
-    this.handNumber = 0;
-    this.dealerPlayerId = null;
-    this.currentBlindLevelIndex = 0;
+    this.timing = { ...DEFAULT_TIMING, ...timing };
 
-    const hostId = generateId();
-    this.hostId = hostId;
-    this.players = [{
-      id: hostId,
-      name: hostName,
-      socketId: hostSocketId,
-      isBot: false,
-      chips: options.startingChips,
-    }];
+    this._hostId = generateId();
+    this.players = [this.newHuman(this._hostId, hostSocketId, hostName)];
   }
+
+  get hostId(): string { return this._hostId; }
+
+  /** The host's reconnect token (the host is created with the room) */
+  get hostToken(): string { return this.players.find(p => p.id === this._hostId)!.token; }
 
   // ─── Lobby ────────────────────────────────────────────────────────────────
 
-  addPlayer(socketId: string, name: string): string {
-    if (this.players.filter(p => !p.isBot).length >= this.options.maxPlayers) {
-      throw new Error('Room is full');
-    }
-    if (this.engine) throw new Error('Game already in progress');
-
-    const id = generateId();
-    this.players.push({ id, name, socketId, isBot: false, chips: this.options.startingChips });
-    return id;
-  }
-
-  addBot(_difficulty: BotDifficulty): void {
+  addPlayer(socketId: string, name: string): { playerId: string; token: string } {
+    if (this.isGameInProgress()) throw new Error('Game already in progress');
+    if (this.gameOver) throw new Error('This game has finished — ask the host to start a rematch');
     if (this.players.length >= this.options.maxPlayers) throw new Error('Room is full');
-    if (this.engine) throw new Error('Game already in progress');
 
-    const id = generateId();
-    const name = BOT_NAMES[botNameIdx++ % BOT_NAMES.length];
-    this.players.push({ id, name, socketId: null, isBot: true, chips: this.options.startingChips, personality: randomPersonality() });
+    const player = this.newHuman(generateId(), socketId, name);
+    this.players.push(player);
+    this.changed();
+    return { playerId: player.id, token: player.token };
   }
 
-  removeBot(botId: string): void {
+  addBot(requesterId: string, _difficulty: BotDifficulty): void {
+    this.assertHost(requesterId, 'add bots');
+    this.assertInLobby('add bots');
+    if (this.players.length >= this.options.maxPlayers) throw new Error('Room is full');
+
+    const name = BOT_NAMES[botNameIdx++ % BOT_NAMES.length];
+    this.players.push({
+      id: generateId(),
+      name,
+      socketId: null,
+      isBot: true,
+      chips: this.options.startingChips,
+      personality: randomPersonality(),
+      token: '',
+      preferences: DEFAULT_PREFERENCES,
+      away: false,
+    });
+    this.changed();
+  }
+
+  removeBot(requesterId: string, botId: string): void {
+    this.assertHost(requesterId, 'remove bots');
+    this.assertInLobby('remove bots');
     const idx = this.players.findIndex(p => p.id === botId && p.isBot);
     if (idx === -1) throw new Error('Bot not found');
     this.players.splice(idx, 1);
+    this.changed();
   }
 
-  renameBot(botId: string, name: string): void {
+  renameBot(requesterId: string, botId: string, name: string): void {
+    this.assertHost(requesterId, 'rename bots');
+    this.assertInLobby('rename bots');
     const player = this.players.find(p => p.id === botId && p.isBot);
     if (!player) throw new Error('Bot not found');
-    const trimmed = name.trim().slice(0, 20);
-    if (!trimmed) throw new Error('Name cannot be empty');
-    player.name = trimmed;
+    player.name = name;
+    this.changed();
   }
 
-  setBotPersonality(botId: string, personality: BotPersonalityId): void {
-    if (this.engine) throw new Error('Cannot change personality during a game');
+  setBotPersonality(requesterId: string, botId: string, personality: BotPersonalityId): void {
+    this.assertHost(requesterId, 'change bot personalities');
+    this.assertInLobby('change bot personalities');
     const player = this.players.find(p => p.id === botId && p.isBot);
     if (!player) throw new Error('Bot not found');
     player.personality = personality;
+    this.changed();
   }
 
-  handleDisconnect(playerId: string): void {
+  setPreferences(playerId: string, preferences: PlayerPreferences): void {
     const p = this.players.find(p => p.id === playerId);
-    if (p) {
+    if (!p || p.isBot) throw new Error('Player not found');
+    p.preferences = preferences;
+    this.changed();
+  }
+
+  // ─── Connections ──────────────────────────────────────────────────────────
+
+  /** `socketId` guards against a stale socket's disconnect clobbering a newer connection */
+  handleDisconnect(playerId: string, socketId: string): void {
+    const p = this.players.find(p => p.id === playerId);
+    if (!p || p.socketId !== socketId) return;
+    p.socketId = null;
+    this.engine?.setPlayerConnected(playerId, false);
+    this.changed();
+  }
+
+  handleReconnect(playerId: string, token: string, socketId: string): void {
+    const p = this.players.find(p => p.id === playerId && !p.isBot);
+    if (!p || p.token !== token) throw new Error('Could not rejoin that seat');
+    p.socketId = socketId;
+    p.away = false;
+    this.engine?.setPlayerConnected(playerId, true);
+    this.changed();
+  }
+
+  /**
+   * A player chose to leave. Outside a game their seat is freed; during a game their
+   * hand is auto-played (check/fold) until they're blinded out.
+   */
+  leave(playerId: string): void {
+    const p = this.players.find(p => p.id === playerId && !p.isBot);
+    if (!p) return;
+
+    if (this.isGameInProgress()) {
       p.socketId = null;
+      p.away = true;
       this.engine?.setPlayerConnected(playerId, false);
+    } else {
+      this.players = this.players.filter(other => other.id !== playerId);
     }
+
+    if (this._hostId === playerId) {
+      const successor = this.players.find(o => !o.isBot && o.socketId !== null)
+        ?? this.players.find(o => !o.isBot && o.id !== playerId);
+      if (successor) this._hostId = successor.id;
+    }
+    this.changed();
   }
 
-  handleReconnect(playerId: string, socketId: string): void {
-    const p = this.players.find(p => p.id === playerId);
-    if (p) {
-      p.socketId = socketId;
-      this.engine?.setPlayerConnected(playerId, true);
-    }
+  hasConnectedHumans(): boolean {
+    return this.players.some(p => !p.isBot && p.socketId !== null);
   }
 
   // ─── Game control ─────────────────────────────────────────────────────────
 
   startGame(requesterId: string): void {
-    if (requesterId !== this.hostId) throw new Error('Only the host can start the game');
+    this.assertHost(requesterId, 'start the game');
+    if (this.isGameInProgress()) throw new Error('Game already in progress');
+    if (this.gameOver) throw new Error('This game is over — start a rematch first');
     if (this.players.length < 2) throw new Error('Need at least 2 players');
-    if (this.engine) throw new Error('Game already in progress');
     this.beginHand();
+    this.changed();
+  }
+
+  /** After a finished game: everyone gets a fresh stack and returns to the lobby */
+  rematch(requesterId: string): void {
+    this.assertHost(requesterId, 'start a rematch');
+    if (!this.gameOver) throw new Error('The game is not over yet');
+    // Seat whoever is still here: bots and connected humans
+    this.players = this.players.filter(p => p.isBot || p.socketId !== null);
+    this.players.forEach(p => { p.chips = this.options.startingChips; p.away = false; });
+    this.handNumber = 0;
+    this.dealerPlayerId = null;
+    this.currentBlindLevelIndex = 0;
+    this.eliminationOrder = [];
+    this.gameOver = null;
+    this.changed();
   }
 
   handleAction(playerId: string, action: PlayerAction): void {
     if (!this.engine) throw new Error('No game in progress');
     this.engine.handleAction(playerId, action);
-
-    if (this.engine.getPhase() === 'showdown') {
-      this.scheduleNextHand();
-    }
+    const p = this.players.find(p => p.id === playerId);
+    if (p) p.away = false;
+    this.changed();
   }
 
   // ─── State ────────────────────────────────────────────────────────────────
 
   getStateForPlayer(playerId: string): GameState {
-    if (!this.engine) {
-      return this.buildLobbyState(playerId);
-    }
-    const state = this.engine.getStateForPlayer(playerId);
+    const viewer = this.players.find(p => p.id === playerId);
+    if (!this.engine) return this.buildTablelessState(playerId);
+    const state = this.engine.getStateForPlayer(playerId, viewer?.preferences);
     state.roomCode = this.roomCode;
+    state.hostId = this._hostId;
     return state;
-  }
-
-  /** Returns the bot's decision if it's currently a bot's turn, else null */
-  getPendingBotAction(): { botId: string; action: PlayerAction } | null {
-    if (!this.engine) return null;
-    const currentId = this.engine.getCurrentPlayerId();
-    if (!currentId) return null;
-    const player = this.players.find(p => p.id === currentId);
-    if (!player?.isBot) return null;
-
-    const state = this.engine.getStateForPlayer(currentId);
-    const action = this.bot.decide(state, currentId, player.personality ?? 'tag');
-    return { botId: currentId, action };
   }
 
   getPlayerIds(): string[] {
@@ -173,15 +272,145 @@ export class GameRoom {
   }
 
   getPhase() {
-    return this.engine?.getPhase() ?? 'waiting';
+    if (this.engine) return this.engine.getPhase();
+    return this.gameOver ? 'finished' : 'waiting';
   }
 
-  // ─── Internal ─────────────────────────────────────────────────────────────
+  /** Stop all timers; the room must not be used afterwards */
+  destroy(): void {
+    this.destroyed = true;
+    this.clearTurnTimer();
+    if (this.nextHandTimer) clearTimeout(this.nextHandTimer);
+    this.nextHandTimer = null;
+    this.onStateChange = null;
+  }
+
+  // ─── Internal: flow ───────────────────────────────────────────────────────
+
+  /** After any change: make sure the right timer is pending, then notify listeners */
+  private changed(): void {
+    if (this.destroyed) return;
+    if (this.engine) {
+      if (this.engine.getPhase() === 'showdown') {
+        this.clearTurnTimer();
+        this.scheduleNextHand();
+      } else {
+        this.scheduleTurn();
+      }
+    }
+    this.onStateChange?.();
+  }
+
+  /** Bots act after a short pause; disconnected humans are auto-played after a grace period */
+  private scheduleTurn(): void {
+    const engine = this.engine!;
+    const currentId = engine.getCurrentPlayerId();
+    const player = currentId ? this.players.find(p => p.id === currentId) : undefined;
+    if (!player || !currentId || (!player.isBot && player.socketId !== null)) {
+      // Nobody to act, or a connected human — wait for them (cancels any auto-act
+      // pending from before they reconnected)
+      this.clearTurnTimer();
+      return;
+    }
+
+    const key = engine.getTurnKey();
+    if (this.turnTimer && this.turnTimerKey === key) return; // already scheduled for this decision
+    this.clearTurnTimer();
+
+    let delay: number;
+    let act: () => void;
+    if (player.isBot) {
+      delay = this.timing.botDelayMs;
+      act = () => this.playBotTurn(currentId);
+    } else {
+      delay = player.away ? this.timing.awayActDelayMs : this.timing.disconnectGraceMs;
+      act = () => { player.away = true; this.autoAct(currentId); };
+    }
+
+    this.turnTimerKey = key;
+    this.turnTimer = setTimeout(() => {
+      this.turnTimer = null;
+      this.turnTimerKey = null;
+      if (this.destroyed || this.engine?.getTurnKey() !== key) return;
+      act();
+      this.changed();
+    }, delay);
+  }
+
+  private playBotTurn(botId: string): void {
+    const engine = this.engine!;
+    const player = this.players.find(p => p.id === botId);
+    try {
+      // Decide at the moment of acting, from the current state
+      const state = engine.getStateForPlayer(botId);
+      const action = this.bot.decide(state, botId, player?.personality ?? 'tag');
+      engine.handleAction(botId, action);
+    } catch (err) {
+      console.error(`Bot ${botId} action failed; falling back to check/fold:`, err);
+      this.autoAct(botId);
+    }
+  }
+
+  /** Check if possible, otherwise fold — always legal for the player whose turn it is */
+  private autoAct(playerId: string): void {
+    const engine = this.engine!;
+    try {
+      engine.handleAction(playerId, { type: 'CHECK' });
+    } catch {
+      engine.handleAction(playerId, { type: 'FOLD' });
+    }
+  }
+
+  private clearTurnTimer(): void {
+    if (this.turnTimer) clearTimeout(this.turnTimer);
+    this.turnTimer = null;
+    this.turnTimerKey = null;
+  }
+
+  private scheduleNextHand(): void {
+    if (this.nextHandTimer) return;
+    this.nextHandTimer = setTimeout(() => {
+      this.nextHandTimer = null;
+      if (this.destroyed) return;
+      this.settleHand();
+      this.beginHand();
+      this.changed();
+    }, this.timing.nextHandDelayMs);
+  }
+
+  /** Copy the finished hand's results back to the room */
+  private settleHand(): void {
+    if (!this.engine) return;
+    const chips = this.engine.getChipCounts();
+    this.handNumber = this.engine.getHandNumber();
+    this.dealerPlayerId = this.engine.getDealerId();
+
+    // Players who busted this hand, smallest starting stack first (they finish lower)
+    const busted = this.players
+      .filter(p => p.chips > 0 && chips[p.id] === 0)
+      .sort((a, b) => a.chips - b.chips);
+    this.eliminationOrder.push(...busted.map(p => p.id));
+
+    this.players.forEach(p => {
+      if (p.id in chips) p.chips = chips[p.id];
+    });
+
+    const interval = this.options.blindIncreaseInterval;
+    if (interval > 0 && this.handNumber > 0 && this.handNumber % interval === 0) {
+      this.currentBlindLevelIndex = Math.min(
+        this.currentBlindLevelIndex + 1,
+        this.options.blindLevels.length - 1,
+      );
+    }
+    this.engine = null;
+  }
 
   private beginHand(): void {
-    // Drop players with no chips
     const eligible = this.players.filter(p => p.chips > 0);
-    if (eligible.length < 2) return; // game over
+    if (eligible.length < 2) {
+      this.finishGame(eligible[0]);
+      return;
+    }
 
     const level = this.currentLevel();
     this.engine = new GameEngine(
@@ -194,43 +423,80 @@ export class GameRoom {
         isConnected: p.socketId !== null || p.isBot,
       })),
       { ...this.options, smallBlind: level.small, bigBlind: level.big },
-      this.handNumber,
-      this.dealerPlayerId ?? undefined,
+      {
+        startingHandNumber: this.handNumber,
+        startingDealerPlayerId: this.buttonAnchorId(eligible),
+      },
     );
     this.engine.startHand();
   }
 
-  private scheduleNextHand(): void {
-    if (this.nextHandTimer) return;
-    this.nextHandTimer = setTimeout(() => {
-      this.nextHandTimer = null;
-      // Sync chips from engine back to room players after hand resolves
-      if (this.engine) {
-        const finalState = this.engine.getStateForPlayer(this.players[0].id);
-        this.handNumber = finalState.handNumber;
-        this.dealerPlayerId = finalState.players[finalState.dealerIndex]?.id ?? null;
-        finalState.players.forEach(ps => {
-          const rp = this.players.find(p => p.id === ps.id);
-          if (rp) rp.chips = ps.chips;
-        });
-
-        const interval = this.options.blindIncreaseInterval;
-        if (interval > 0 && this.handNumber > 0 && this.handNumber % interval === 0) {
-          this.currentBlindLevelIndex = Math.min(
-            this.currentBlindLevelIndex + 1,
-            this.options.blindLevels.length - 1,
-          );
-        }
-      }
-      this.engine = null;
-      this.beginHand();
-      // Callers should re-broadcast state; we expose the timer via onNextHand callback
-      this._onNextHand?.();
-    }, 4000); // 4 second pause after showdown
+  /**
+   * The engine moves the button one seat past this player. If last hand's dealer has
+   * busted they're not at the table any more, so anchor on the closest remaining
+   * player *before* them — the button then lands on the next seat after the old dealer.
+   */
+  private buttonAnchorId(eligible: RoomPlayer[]): string | undefined {
+    if (!this.dealerPlayerId) return undefined;
+    const dealerIdx = this.players.findIndex(p => p.id === this.dealerPlayerId);
+    if (dealerIdx < 0) return undefined;
+    const eligibleIds = new Set(eligible.map(p => p.id));
+    const n = this.players.length;
+    for (let i = 0; i < n; i++) {
+      const candidate = this.players[(dealerIdx - i + n) % n];
+      if (eligibleIds.has(candidate.id)) return candidate.id;
+    }
+    return undefined;
   }
 
-  /** Set by the server to re-broadcast state after next hand starts */
-  _onNextHand: (() => void) | null = null;
+  private finishGame(winner: RoomPlayer | undefined): void {
+    this.engine = null;
+    this.clearTurnTimer();
+    if (!winner) return;
+
+    const order = [winner.id, ...[...this.eliminationOrder].reverse()];
+    const standings: Standing[] = order
+      .map(id => this.players.find(p => p.id === id))
+      .filter((p): p is RoomPlayer => p !== undefined)
+      .map((p, i) => ({ playerId: p.id, name: p.name, place: i + 1 }));
+    this.gameOver = { winnerId: winner.id, winnerName: winner.name, standings };
+  }
+
+  // ─── Internal: helpers ────────────────────────────────────────────────────
+
+  private newHuman(id: string, socketId: string, name: string): RoomPlayer {
+    return {
+      id,
+      name,
+      socketId,
+      isBot: false,
+      chips: this.options.startingChips,
+      token: generateToken(),
+      preferences: { ...DEFAULT_PREFERENCES },
+      away: false,
+    };
+  }
+
+  private isGameInProgress(): boolean {
+    return this.engine !== null;
+  }
+
+  /** Host-only actions. If the host has disconnected, any connected human may stand in. */
+  private assertHost(requesterId: string, what: string): void {
+    if (requesterId === this._hostId) return;
+    const host = this.players.find(p => p.id === this._hostId);
+    const requester = this.players.find(p => p.id === requesterId);
+    const hostAway = !host || host.socketId === null;
+    if (hostAway && requester && !requester.isBot && requester.socketId !== null) {
+      this._hostId = requesterId;
+      return;
+    }
+    throw new Error(`Only the host can ${what}`);
+  }
+
+  private assertInLobby(what: string): void {
+    if (this.isGameInProgress() || this.gameOver) throw new Error(`Cannot ${what} during a game`);
+  }
 
   private currentLevel() {
     const levels = this.options.blindLevels;
@@ -238,10 +504,12 @@ export class GameRoom {
     return levels[Math.min(this.currentBlindLevelIndex, levels.length - 1)];
   }
 
-  private buildLobbyState(viewerId: string): GameState {
+  private buildTablelessState(viewerId: string): GameState {
+    const level = this.currentLevel();
     return {
       roomCode: this.roomCode,
-      phase: 'waiting',
+      hostId: this._hostId,
+      phase: this.gameOver ? 'finished' : 'waiting',
       players: this.players.map((p, i) => ({
         id: p.id,
         name: p.name,
@@ -262,16 +530,18 @@ export class GameRoom {
       pots: [],
       currentPlayerIndex: 0,
       dealerIndex: 0,
-      smallBlindAmount: this.currentLevel().small,
-      bigBlindAmount: this.currentLevel().big,
+      smallBlindAmount: level.small,
+      bigBlindAmount: level.big,
       currentBet: 0,
-      minRaise: this.currentLevel().big * 2,
+      minRaise: level.big * 2,
       myPlayerId: viewerId,
       isMyTurn: false,
-      handNumber: 0,
+      canRaise: false,
+      handNumber: this.handNumber,
       roundActions: {},
       handLog: [],
       showdownHands: {},
+      gameOver: this.gameOver ?? undefined,
     };
   }
 }

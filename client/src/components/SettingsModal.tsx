@@ -1,22 +1,22 @@
-interface Settings {
-  showOdds: boolean;
-}
+import type { Settings } from '../settings';
 
 interface Props {
   settings: Settings;
   onChange: (s: Settings) => void;
+  onClose: () => void;
 }
 
-export type { Settings };
-
-export function SettingsModal({ settings, onChange }: Props) {
+export function SettingsModal({ settings, onChange, onClose }: Props) {
   return (
-    <div className="settings-overlay" onClick={e => e.currentTarget === e.target && onChange(settings)}>
+    <div className="settings-overlay" onClick={e => e.currentTarget === e.target && onClose()}>
       <div className="settings-modal">
         <div className="settings-header">
           <span className="settings-title">Settings</span>
+          <button className="rankings-close" onClick={onClose} aria-label="Close settings">✕</button>
         </div>
         <div className="settings-body">
+          <div className="settings-section-title">Learning tools</div>
+
           <label className="settings-row">
             <div className="settings-label">
               <span className="settings-label-name">Odds Assistant</span>
@@ -29,6 +29,23 @@ export function SettingsModal({ settings, onChange }: Props) {
               className="settings-toggle"
               checked={settings.showOdds}
               onChange={e => onChange({ ...settings, showOdds: e.target.checked })}
+            />
+          </label>
+
+          <label className="settings-row">
+            <div className="settings-label">
+              <span className="settings-label-name">Reveal all hands</span>
+              <span className="settings-label-desc">
+                When a hand ends, see everyone's cards, including folded hands and winners nobody
+                called. In a real game these stay hidden; here you can check what your opponents
+                were playing.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              className="settings-toggle"
+              checked={settings.revealAllHands}
+              onChange={e => onChange({ ...settings, revealAllHands: e.target.checked })}
             />
           </label>
         </div>

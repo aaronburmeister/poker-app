@@ -10,6 +10,10 @@ import type {
   SocketData,
 } from '@poker/shared';
 import { RoomManager } from './RoomManager';
+import {
+  errorMessage, parseAction, parseDifficulty, parseId, parsePersonality, parsePlayerName,
+  parsePreferences, parseRoomCode, parseRoomOptions, parseSeatCredentials,
+} from './validation';
 
 const app = express();
 app.use(cors());
@@ -33,7 +37,8 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEve
   },
 );
 
-const manager = new RoomManager();
+// Rooms report every state change (player actions, bot turns, timers) through this callback
+const manager = new RoomManager({ onRoomChange: broadcastState });
 
 function broadcastState(roomCode: string): void {
   const room = manager.getRoom(roomCode);
@@ -46,130 +51,100 @@ function broadcastState(roomCode: string): void {
   });
 }
 
-function scheduleBotActions(roomCode: string): void {
-  const room = manager.getRoom(roomCode);
-  if (!room) return;
-
-  const pending = room.getPendingBotAction();
-  if (!pending) return;
-
-  setTimeout(() => {
-    try {
-      manager.handleAction(roomCode, pending.botId, pending.action);
-      broadcastState(roomCode);
-      // Chain: if another bot is up next, schedule again
-      scheduleBotActions(roomCode);
-    } catch (err) {
-      console.error('Bot action error:', err);
-    }
-  }, 1200);
-}
-
 io.on('connection', socket => {
   console.log('connected:', socket.id);
 
+  /** Run a handler for a seated player; report failures to that player */
+  function seated(handler: (seat: ReturnType<typeof manager.seatOf>) => void): void {
+    try {
+      handler(manager.seatOf(socket.id));
+    } catch (err) {
+      socket.emit('error', errorMessage(err));
+    }
+  }
+
   socket.on('create_room', (data, callback) => {
     try {
-      const { roomCode, playerId } = manager.createRoom(socket.id, data.playerName, data.options);
-      socket.data.playerId = playerId;
-      socket.data.playerName = data.playerName;
-      socket.data.roomCode = roomCode;
-      socket.join(roomCode);
-
-      const room = manager.getRoom(roomCode)!;
-      room._onNextHand = () => {
-        broadcastState(roomCode);
-        scheduleBotActions(roomCode);
-      };
-
-      callback({ success: true, roomCode });
-      broadcastState(roomCode);
+      const playerName = parsePlayerName(data?.playerName);
+      const options = parseRoomOptions(data?.options);
+      const seat = manager.createRoom(socket.id, playerName, options);
+      callback({ success: true, ...seat });
     } catch (err) {
-      callback({ success: false, error: String(err) });
+      callback({ success: false, error: errorMessage(err) });
     }
   });
 
   socket.on('join_room', (data, callback) => {
     try {
-      const { playerId } = manager.joinRoom(data.roomCode, socket.id, data.playerName);
-      socket.data.playerId = playerId;
-      socket.data.playerName = data.playerName;
-      socket.data.roomCode = data.roomCode.toUpperCase();
-      socket.join(socket.data.roomCode);
-      callback({ success: true });
-      broadcastState(socket.data.roomCode);
+      const roomCode = parseRoomCode(data?.roomCode);
+      const playerName = parsePlayerName(data?.playerName);
+      const seat = manager.joinRoom(roomCode, socket.id, playerName);
+      callback({ success: true, ...seat });
     } catch (err) {
-      callback({ success: false, error: String(err) });
+      callback({ success: false, error: errorMessage(err) });
     }
+  });
+
+  socket.on('rejoin_room', (data, callback) => {
+    try {
+      manager.rejoinRoom(parseSeatCredentials(data), socket.id);
+      callback({ success: true });
+    } catch (err) {
+      callback({ success: false, error: errorMessage(err) });
+    }
+  });
+
+  socket.on('leave_room', () => {
+    manager.leaveRoom(socket.id);
   });
 
   socket.on('start_game', callback => {
     try {
-      const { roomCode, playerId } = socket.data;
-      manager.startGame(roomCode, playerId);
-      broadcastState(roomCode);
-      scheduleBotActions(roomCode);
+      const { room, playerId } = manager.seatOf(socket.id);
+      room.startGame(playerId);
       callback({ success: true });
     } catch (err) {
-      callback({ success: false, error: String(err) });
+      callback({ success: false, error: errorMessage(err) });
     }
   });
 
-  socket.on('player_action', action => {
+  socket.on('rematch', callback => {
     try {
-      const { roomCode, playerId } = socket.data;
-      manager.handleAction(roomCode, playerId, action);
-      broadcastState(roomCode);
-      scheduleBotActions(roomCode);
+      const { room, playerId } = manager.seatOf(socket.id);
+      room.rematch(playerId);
+      callback({ success: true });
     } catch (err) {
-      socket.emit('error', String(err));
+      callback({ success: false, error: errorMessage(err) });
     }
   });
 
-  socket.on('add_bot', difficulty => {
-    try {
-      const { roomCode, playerId } = socket.data;
-      manager.addBot(roomCode, playerId, difficulty);
-      broadcastState(roomCode);
-    } catch (err) {
-      socket.emit('error', String(err));
-    }
-  });
+  socket.on('player_action', action => seated(({ room, playerId }) => {
+    room.handleAction(playerId, parseAction(action));
+  }));
 
-  socket.on('remove_bot', botId => {
-    try {
-      const { roomCode, playerId } = socket.data;
-      manager.removeBot(roomCode, playerId, botId);
-      broadcastState(roomCode);
-    } catch (err) {
-      socket.emit('error', String(err));
-    }
-  });
+  socket.on('set_preferences', prefs => seated(({ room, playerId }) => {
+    room.setPreferences(playerId, parsePreferences(prefs));
+  }));
 
-  socket.on('rename_bot', ({ botId, name }) => {
-    try {
-      const { roomCode, playerId } = socket.data;
-      manager.renameBot(roomCode, playerId, botId, name);
-      broadcastState(roomCode);
-    } catch (err) {
-      socket.emit('error', String(err));
-    }
-  });
+  socket.on('add_bot', difficulty => seated(({ room, playerId }) => {
+    room.addBot(playerId, parseDifficulty(difficulty));
+  }));
 
-  socket.on('set_bot_personality', ({ botId, personality }) => {
-    try {
-      const { roomCode, playerId } = socket.data;
-      manager.setBotPersonality(roomCode, playerId, botId, personality);
-      broadcastState(roomCode);
-    } catch (err) {
-      socket.emit('error', String(err));
-    }
-  });
+  socket.on('remove_bot', botId => seated(({ room, playerId }) => {
+    room.removeBot(playerId, parseId(botId, 'bot id'));
+  }));
+
+  socket.on('rename_bot', data => seated(({ room, playerId }) => {
+    room.renameBot(playerId, parseId(data?.botId, 'bot id'), parsePlayerName(data?.name));
+  }));
+
+  socket.on('set_bot_personality', data => seated(({ room, playerId }) => {
+    room.setBotPersonality(playerId, parseId(data?.botId, 'bot id'), parsePersonality(data?.personality));
+  }));
 
   socket.on('disconnect', () => {
     console.log('disconnected:', socket.id);
-    const entry = manager.handleDisconnect(socket.id);
-    if (entry) broadcastState(entry.roomCode);
+    manager.handleDisconnect(socket.id);
   });
 });
 

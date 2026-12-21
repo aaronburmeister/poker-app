@@ -146,6 +146,16 @@ const PERSONALITY_PROFILES: Record<BotPersonalityId, BotPersonalityProfile> = {
 
 export class BotPlayer {
   decide(state: GameState, botId: string, personality: BotPersonalityId = 'tag'): PlayerAction {
+    const action = this.decideIgnoringRaiseRights(state, botId, personality);
+    // An incomplete all-in raise may have closed the betting for this bot: call instead
+    if (action.type === 'RAISE' && !state.canRaise) {
+      const me = state.players.find(p => p.id === botId);
+      return me && state.currentBet > me.bet ? { type: 'CALL' } : { type: 'CHECK' };
+    }
+    return action;
+  }
+
+  private decideIgnoringRaiseRights(state: GameState, botId: string, personality: BotPersonalityId): PlayerAction {
     const me = state.players.find(p => p.id === botId);
     if (!me) return { type: 'FOLD' };
 

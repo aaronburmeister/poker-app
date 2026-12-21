@@ -1,0 +1,185 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { RoomOptions } from '@poker/shared';
+import { GameRoom, DEFAULT_TIMING } from '../GameRoom';
+
+const OPTS: RoomOptions = {
+  maxPlayers: 6, smallBlind: 10, bigBlind: 20, startingChips: 200,
+  blindIncreaseInterval: 0, blindLevels: [{ small: 10, big: 20 }],
+};
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+/** Host ('host-sock') plus one more human ('guest-sock') */
+function twoHumans(opts: Partial<RoomOptions> = {}) {
+  const room = new GameRoom('ROOM01', 'host-sock', 'Host', { ...OPTS, ...opts });
+  const guest = room.addPlayer('guest-sock', 'Guest');
+  return { room, hostId: room.hostId, guestId: guest.playerId, guestToken: guest.token };
+}
+
+const currentId = (room: GameRoom) => {
+  const s = room.getStateForPlayer('x');
+  return s.players[s.currentPlayerIndex].id;
+};
+
+describe('GameRoom — game over', () => {
+  it('ends in a finished phase with standings, and a rematch resets the table', () => {
+    const { room, hostId } = twoHumans();
+    room.startGame(hostId);
+
+    // Shove every hand until one player has everything
+    for (let hand = 0; hand < 100 && room.getPhase() !== 'finished'; hand++) {
+      while (!['showdown', 'finished'].includes(room.getPhase())) {
+        const id = currentId(room);
+        try { room.handleAction(id, { type: 'ALL_IN' }); } catch { room.handleAction(id, { type: 'CALL' }); }
+      }
+      vi.advanceTimersByTime(DEFAULT_TIMING.nextHandDelayMs);
+    }
+
+    const s = room.getStateForPlayer(hostId);
+    expect(s.phase).toBe('finished');
+    expect(s.gameOver!.standings.map(x => x.place)).toEqual([1, 2]);
+    expect(s.players.map(p => p.chips).sort((a, b) => a - b)).toEqual([0, 400]);
+    expect(() => room.startGame(hostId)).toThrow(/rematch/);
+
+    room.rematch(hostId);
+    const lobby = room.getStateForPlayer(hostId);
+    expect(lobby.phase).toBe('waiting');
+    expect(lobby.gameOver).toBeUndefined();
+    expect(lobby.players.map(p => p.chips)).toEqual([200, 200]);
+    room.startGame(hostId);
+    expect(room.getPhase()).toBe('preflop');
+  });
+
+  it('only the host can start a rematch', () => {
+    const { room, guestId } = twoHumans();
+    expect(() => room.rematch(guestId)).toThrow(/Only the host/);
+  });
+});
+
+describe('GameRoom — bots', () => {
+  it('bots play their turns on a timer', () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'easy');
+    room.addBot(room.hostId, 'easy');
+    room.startGame(room.hostId);
+    // First hand: button = player index 1 (a bot) acts first 3-handed
+    const first = currentId(room);
+    expect(first).not.toBe(room.hostId);
+    vi.advanceTimersByTime(DEFAULT_TIMING.botDelayMs);
+    expect(room.getStateForPlayer('x').handLog.length).toBeGreaterThan(3);
+  });
+
+  it('a bot whose decision throws checks or folds instead of freezing the table', () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'easy');
+    room.addBot(room.hostId, 'easy');
+    (room as any).bot.decide = () => { throw new Error('boom'); };
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    room.startGame(room.hostId);
+    const bot = currentId(room);
+    vi.advanceTimersByTime(DEFAULT_TIMING.botDelayMs);
+    const s = room.getStateForPlayer('x');
+    expect(s.players.find(p => p.id === bot)!.status).toBe('folded');
+    expect(currentId(room)).not.toBe(bot);
+    errSpy.mockRestore();
+  });
+
+  it('cannot be removed, renamed or reconfigured during a game', () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'easy');
+    const botId = room.getStateForPlayer('x').players[1].id;
+    room.startGame(room.hostId);
+    expect(() => room.removeBot(room.hostId, botId)).toThrow(/during a game/);
+    expect(() => room.renameBot(room.hostId, botId, 'X')).toThrow(/during a game/);
+    expect(() => room.setBotPersonality(room.hostId, botId, 'nit')).toThrow(/during a game/);
+  });
+});
+
+describe('GameRoom — seats', () => {
+  it('bots count towards max players', () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', { ...OPTS, maxPlayers: 3 });
+    room.addBot(room.hostId, 'easy');
+    room.addBot(room.hostId, 'easy');
+    expect(() => room.addPlayer('late', 'Late')).toThrow(/full/);
+  });
+
+  it('the host leaving the lobby hands the room to the next human', () => {
+    const { room, hostId, guestId } = twoHumans();
+    room.leave(hostId);
+    const s = room.getStateForPlayer(guestId);
+    expect(s.hostId).toBe(guestId);
+    expect(s.players.map(p => p.id)).toEqual([guestId]);
+  });
+});
+
+describe('GameRoom — disconnects', () => {
+  it("a disconnected player's turn is auto-played after the grace period", () => {
+    const { room, hostId, guestId } = twoHumans();
+    room.startGame(hostId);
+    const actor = currentId(room);
+    room.handleDisconnect(actor, actor === hostId ? 'host-sock' : 'guest-sock');
+
+    vi.advanceTimersByTime(DEFAULT_TIMING.disconnectGraceMs - 1);
+    expect(currentId(room)).toBe(actor);
+    vi.advanceTimersByTime(1);
+    // Facing the big blind heads-up: auto-fold
+    expect(room.getPhase()).toBe('showdown');
+    expect([hostId, guestId]).toContain(actor);
+  });
+
+  it('reconnecting with the seat token cancels the auto-play', () => {
+    const { room, hostId, guestId, guestToken } = twoHumans();
+    room.startGame(hostId);
+    // Make sure it's the guest's turn
+    if (currentId(room) !== guestId) room.handleAction(hostId, { type: 'CALL' });
+    expect(currentId(room)).toBe(guestId);
+
+    room.handleDisconnect(guestId, 'guest-sock');
+    vi.advanceTimersByTime(5000);
+    room.handleReconnect(guestId, guestToken, 'guest-sock-2');
+    vi.advanceTimersByTime(DEFAULT_TIMING.disconnectGraceMs * 2);
+    expect(currentId(room)).toBe(guestId);
+    expect(room.getSocketId(guestId)).toBe('guest-sock-2');
+  });
+
+  it('rejects a reconnect with the wrong token', () => {
+    const { room, guestId } = twoHumans();
+    expect(() => room.handleReconnect(guestId, 'nope', 's')).toThrow();
+  });
+
+  it("a stale socket's disconnect does not clobber a newer connection", () => {
+    const { room, guestId, guestToken } = twoHumans();
+    room.handleReconnect(guestId, guestToken, 'new-sock');
+    room.handleDisconnect(guestId, 'guest-sock');
+    expect(room.getSocketId(guestId)).toBe('new-sock');
+  });
+});
+
+describe('GameRoom — dealer button', () => {
+  it('moves to the seat after a dealer who busted', () => {
+    const room = new GameRoom('ROOM01', 'h', 'A', OPTS);
+    const internals = room as any;
+    for (const name of ['B', 'C', 'D']) room.addPlayer(`${name}-sock`, name);
+    const [a, b, c, d] = internals.players;
+    internals.dealerPlayerId = d.id; // D dealt last hand and busted
+    d.chips = 0;
+    expect(internals.buttonAnchorId([a, b, c])).toBe(c.id); // engine advances C → A
+    internals.dealerPlayerId = b.id; // B busted
+    b.chips = 0;
+    expect(internals.buttonAnchorId([a, c, d].filter(p => p.chips > 0))).toBe(a.id); // A → C
+  });
+});
+
+describe('GameRoom — preferences', () => {
+  it('reveal-all-hands is applied per viewer', () => {
+    const { room, hostId, guestId } = twoHumans();
+    room.setPreferences(guestId, { revealAllHands: true });
+    room.startGame(hostId);
+    room.handleAction(currentId(room), { type: 'FOLD' });
+    const guestView = room.getStateForPlayer(guestId);
+    const hostView = room.getStateForPlayer(hostId);
+    expect(Object.keys(guestView.showdownHands!)).toHaveLength(2);
+    expect(Object.keys(hostView.showdownHands!)).toHaveLength(0);
+  });
+});

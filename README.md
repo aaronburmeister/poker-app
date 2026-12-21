@@ -41,7 +41,7 @@ poker/
         │   ├── PositionGuide.tsx     # Position Guide modal
         │   ├── RangeChart.tsx        # 13×13 starting-hand chart
         │   └── SettingsModal.tsx     # Learning tools toggles
-        ├── learning/                 # Teaching content and advice rules (position guide)
+        ├── learning/                 # Odds Assistant logic (advisor), position guide, hand review
         ├── settings.ts               # Settings (saved in localStorage)
         ├── session.ts                # Seat credentials for reconnecting after a refresh
         └── socket.ts                 # Typed Socket.io client
@@ -91,6 +91,7 @@ Open **Settings** (⚙) at the table:
 
 - **Odds Assistant** shows pot odds, outs, equity estimates and a recommended action on your turn.
 - **Position Guide** (bottom-right) explains how to play each seat, with an opening-range chart for each position. Every seat shows its position badge; hover it for a tip.
+- **Hand review**: open a hand in **History** to see your hole cards, your seat, and each of your decisions next to what the Odds Assistant would have done, and why. This works even with the Odds Assistant switched off.
 - **Reveal all hands** shows every player's cards when a hand ends, including folded hands, so you can see what your opponents were playing. This is on by default; turn it off for standard poker rules.
 
 ## Roadmap

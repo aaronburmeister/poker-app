@@ -157,9 +157,9 @@ export class GameEngine {
     const dealer = this.players[this.dealerIndex];
     const sb = this.players[this.smallBlindIndex];
     const bb = this.players[this.bigBlindIndex];
-    this.handLog.push({ street: 'preflop', playerName: dealer.name, actionText: 'is the Dealer' });
-    this.handLog.push({ street: 'preflop', playerName: sb.name, actionText: 'posts small blind', amount: sb.bet });
-    this.handLog.push({ street: 'preflop', playerName: bb.name, actionText: 'posts big blind', amount: bb.bet });
+    this.handLog.push({ street: 'preflop', playerId: dealer.id, playerName: dealer.name, actionText: 'is the Dealer' });
+    this.handLog.push({ street: 'preflop', playerId: sb.id, playerName: sb.name, actionText: 'posts small blind', amount: sb.bet });
+    this.handLog.push({ street: 'preflop', playerId: bb.id, playerName: bb.name, actionText: 'posts big blind', amount: bb.bet });
 
     this.currentBet = this.bigBlindAmount;
     this.lastRaiseSize = this.bigBlindAmount;
@@ -337,6 +337,7 @@ export class GameEngine {
     this.roundActions.set(player.id, this.lastAction!);
     this.handLog.push({
       street: this.phase,
+      playerId: player.id,
       playerName: player.name,
       actionText: this.lastAction!.actionText,
       amount: this.lastAction!.amount,
@@ -431,7 +432,7 @@ export class GameEngine {
     top.totalBetThisHand -= excess;
     top.bet = Math.max(0, top.bet - excess);
     if (top.status === 'all-in' && top.chips > 0) top.status = 'active';
-    this.handLog.push({ street: this.phase, playerName: top.name, actionText: 'gets uncalled bet back', amount: excess });
+    this.handLog.push({ street: this.phase, playerId: top.id, playerName: top.name, actionText: 'gets uncalled bet back', amount: excess });
   }
 
   // ─── Phase transitions ────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Card, Rank } from '@poker/shared';
 
 interface Props {
@@ -25,7 +25,7 @@ export function CardComponent({ card, faceDown, small, animDelay = 0 }: Props) {
   const [flipping, setFlipping] = useState(false);
   const prevFaceDown = useRef(faceDown);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (prevFaceDown.current && !faceDown) {
       setFlipping(true);
     }

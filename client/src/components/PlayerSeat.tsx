@@ -1,6 +1,6 @@
 import type { LastAction, PlayerState, PlayerStats, Position } from '@poker/shared';
-import { PERSONALITIES, POSITION_NAMES, readStyle, statLine } from '@poker/shared';
-import { fmtAf, fmtPct, STYLE_COLOR, STYLE_SHORT } from '../learning/statsGuide';
+import { POSITION_NAMES, statLine } from '@poker/shared';
+import { fmtAf, fmtPct } from '../learning/statsGuide';
 import { GUIDE_BY_ID, guideFor } from '../learning/positionGuide';
 import { CardComponent } from './CardComponent';
 
@@ -15,21 +15,18 @@ interface Props {
   onOpenStats?: () => void;
 }
 
-/** "38/11 · Station": VPIP/PFR and, with enough hands, a style read */
+/**
+ * "38/11 · 42h": VPIP/PFR and the sample size. No style label during play — reading the
+ * player is the learner's job; the game-over screen shows the app's read.
+ */
 function StatsHud({ stats, onOpen }: { stats: PlayerStats; onOpen?: () => void }) {
   const line = statLine(stats);
-  const style = readStyle(stats);
-  const styleName = style ? PERSONALITIES.find(p => p.id === style)!.name : null;
   const tip = `VPIP ${fmtPct(line.vpipPct)} · PFR ${fmtPct(line.pfrPct)} · AF ${fmtAf(line.af)} · ` +
-    `WTSD ${fmtPct(line.wtsdPct)} over ${line.hands} hand${line.hands === 1 ? '' : 's'}` +
-    (styleName ? `. Plays like a ${styleName}.` : '. Too few hands for a read yet.') +
-    ' Click for details.';
+    `WTSD ${fmtPct(line.wtsdPct)} over ${line.hands} hand${line.hands === 1 ? '' : 's'}. Click for details.`;
   return (
     <button className="player-hud" title={tip} onClick={onOpen}>
       {Math.round(line.vpipPct ?? 0)}/{Math.round(line.pfrPct ?? 0)}
-      {style
-        ? <span className="player-hud-style" style={{ color: STYLE_COLOR[style] }}> · {STYLE_SHORT[style]}</span>
-        : <span className="player-hud-hands"> · {line.hands}h</span>}
+      <span className="player-hud-hands"> · {line.hands}h</span>
     </button>
   );
 }

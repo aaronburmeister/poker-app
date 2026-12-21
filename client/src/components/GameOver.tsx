@@ -98,7 +98,7 @@ export function GameOver({ state, onLeave }: Props) {
         </div>
         {error && <p className="form-error">{error}</p>}
       </div>
-      {statsOpen && <PlayerStatsModal state={state} onClose={() => setStatsOpen(false)} />}
+      {statsOpen && <PlayerStatsModal state={state} onClose={() => setStatsOpen(false)} showReads />}
     </div>
   );
 }

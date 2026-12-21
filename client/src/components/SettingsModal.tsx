@@ -37,8 +37,8 @@ export function SettingsModal({ settings, onChange, onClose }: Props) {
               <span className="settings-label-name">Opponent stats</span>
               <span className="settings-label-desc">
                 Shows each player's session stats on their seat: how often they play a hand and how
-                often they raise, plus a read on their style once there are enough hands. Click a
-                seat's stats for the full table and how to use it.
+                often they raise. Click a seat's stats for the full table and how to read a player's
+                style from it. The game-over screen shows the app's read on everyone.
               </span>
             </div>
             <input

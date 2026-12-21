@@ -2,10 +2,19 @@ import type { BotPersonalityId } from '@poker/shared';
 
 /** Teaching content for the opponent stats (HUD) */
 
-export const STATS_INTRO =
+const TRAIL =
   'Every player leaves a trail. Over a session, these numbers show how someone really plays, ' +
-  'whatever their reputation (or bot label) says. Reads appear after 15 hands; before that the ' +
-  'numbers are mostly noise.';
+  'whatever their reputation (or bot label) says.';
+
+/** During a game: you make the read yourself */
+export const STATS_INTRO_IN_GAME =
+  `${TRAIL} Use them, and the guide below, to work out each player's style yourself. Give it 15 or ` +
+  "so hands: before that the numbers are mostly noise. The game-over screen shows the app's read.";
+
+/** After the game: the app's read, to check yours against */
+export const STATS_INTRO_GAME_OVER =
+  `${TRAIL} "Plays like" is the app's read after 15 or more hands. Compare it with the read you made ` +
+  'during the game, and with each bot\'s label.';
 
 export interface StatDefinition {
   name: string;
@@ -41,14 +50,6 @@ export const STAT_DEFINITIONS: StatDefinition[] = [
       'easily, so bluffs work better.',
   },
 ];
-
-export const STYLE_SHORT: Record<BotPersonalityId, string> = {
-  nit: 'Nit',
-  tag: 'TAG',
-  lag: 'LAG',
-  calling_station: 'Station',
-  maniac: 'Maniac',
-};
 
 export interface StyleAdvice {
   /** How it shows up in the numbers */

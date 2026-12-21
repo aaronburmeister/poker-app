@@ -1,17 +1,19 @@
 import type { GamePhase, GameState } from '@poker/shared';
 import { baselineVpip, EMPTY_STATS, MIN_HANDS_FOR_READ, PERSONALITIES, readStyle, statLine } from '@poker/shared';
 import {
-  fmtAf, fmtPct, STAT_DEFINITIONS, STATS_INTRO, STYLE_COLOR, STYLE_GUIDE,
+  fmtAf, fmtPct, STAT_DEFINITIONS, STATS_INTRO_GAME_OVER, STATS_INTRO_IN_GAME, STYLE_COLOR, STYLE_GUIDE,
 } from '../learning/statsGuide';
 
 interface Props {
   state: GameState;
   onClose: () => void;
+  /** Show the app's style read for each player. Only after the game: during play, the learner reads them. */
+  showReads?: boolean;
 }
 
 const IN_HAND: GamePhase[] = ['preflop', 'flop', 'turn', 'river', 'showdown'];
 
-export function PlayerStatsModal({ state, onClose }: Props) {
+export function PlayerStatsModal({ state, onClose, showReads = false }: Props) {
   // During a game, quote the benchmark for the current table size
   const inHand = IN_HAND.includes(state.phase);
   const dealtIn = state.players.filter(p => p.position).length;
@@ -25,7 +27,7 @@ export function PlayerStatsModal({ state, onClose }: Props) {
           <button className="rankings-close" onClick={onClose} aria-label="Close player stats">✕</button>
         </div>
 
-        <p className="stats-intro">{STATS_INTRO}</p>
+        <p className="stats-intro">{showReads ? STATS_INTRO_GAME_OVER : STATS_INTRO_IN_GAME}</p>
 
         <table className="stats-table">
           <thead>
@@ -36,14 +38,14 @@ export function PlayerStatsModal({ state, onClose }: Props) {
               <th title="Preflop raise">PFR</th>
               <th title="Aggression factor after the flop">AF</th>
               <th title="Went to showdown, after seeing the flop">WTSD</th>
-              <th>Plays like</th>
+              {showReads && <th>Plays like</th>}
             </tr>
           </thead>
           <tbody>
             {state.players.map(p => {
               const stats = state.playerStats?.[p.id] ?? EMPTY_STATS;
               const line = statLine(stats);
-              const style = readStyle(stats);
+              const style = showReads ? readStyle(stats) : null;
               return (
                 <tr key={p.id} className={p.id === state.myPlayerId ? 'stats-row--me' : ''}>
                   <td>{p.name}{p.id === state.myPlayerId && <span className="stats-you"> (you)</span>}</td>
@@ -54,11 +56,13 @@ export function PlayerStatsModal({ state, onClose }: Props) {
                   <td>{fmtPct(line.pfrPct)}</td>
                   <td>{fmtAf(line.af)}</td>
                   <td>{fmtPct(line.wtsdPct)}</td>
-                  <td>
-                    {style
-                      ? <span style={{ color: STYLE_COLOR[style] }}>{PERSONALITIES.find(x => x.id === style)!.name}</span>
-                      : <span className="stats-muted">{MIN_HANDS_FOR_READ - line.hands} more hands</span>}
-                  </td>
+                  {showReads && (
+                    <td>
+                      {style
+                        ? <span style={{ color: STYLE_COLOR[style] }}>{PERSONALITIES.find(x => x.id === style)!.name}</span>
+                        : <span className="stats-muted">{MIN_HANDS_FOR_READ - line.hands} more hands</span>}
+                    </td>
+                  )}
                 </tr>
               );
             })}

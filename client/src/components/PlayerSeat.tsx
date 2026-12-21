@@ -1,5 +1,6 @@
-import type { LastAction, PlayerState, Position } from '@poker/shared';
-import { POSITION_NAMES } from '@poker/shared';
+import type { LastAction, PlayerState, PlayerStats, Position } from '@poker/shared';
+import { PERSONALITIES, POSITION_NAMES, readStyle, statLine } from '@poker/shared';
+import { fmtAf, fmtPct, STYLE_COLOR, STYLE_SHORT } from '../learning/statsGuide';
 import { GUIDE_BY_ID, guideFor } from '../learning/positionGuide';
 import { CardComponent } from './CardComponent';
 
@@ -9,6 +10,28 @@ interface Props {
   isSelf: boolean;
   lastAction?: LastAction;
   headsUp: boolean;
+  /** Session stats, shown as a HUD line when given */
+  stats?: PlayerStats;
+  onOpenStats?: () => void;
+}
+
+/** "38/11 · Station": VPIP/PFR and, with enough hands, a style read */
+function StatsHud({ stats, onOpen }: { stats: PlayerStats; onOpen?: () => void }) {
+  const line = statLine(stats);
+  const style = readStyle(stats);
+  const styleName = style ? PERSONALITIES.find(p => p.id === style)!.name : null;
+  const tip = `VPIP ${fmtPct(line.vpipPct)} · PFR ${fmtPct(line.pfrPct)} · AF ${fmtAf(line.af)} · ` +
+    `WTSD ${fmtPct(line.wtsdPct)} over ${line.hands} hand${line.hands === 1 ? '' : 's'}` +
+    (styleName ? `. Plays like a ${styleName}.` : '. Too few hands for a read yet.') +
+    ' Click for details.';
+  return (
+    <button className="player-hud" title={tip} onClick={onOpen}>
+      {Math.round(line.vpipPct ?? 0)}/{Math.round(line.pfrPct ?? 0)}
+      {style
+        ? <span className="player-hud-style" style={{ color: STYLE_COLOR[style] }}> · {STYLE_SHORT[style]}</span>
+        : <span className="player-hud-hands"> · {line.hands}h</span>}
+    </button>
+  );
 }
 
 function badgeVariant(position: Position): string {
@@ -33,7 +56,7 @@ function formatActionLabel(action: LastAction): string {
   }
 }
 
-export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp }: Props) {
+export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp, stats, onOpenStats }: Props) {
   const isFolded = player.status === 'folded';
   const isAllIn = player.status === 'all-in';
   const isOut = player.status === 'sitting-out';
@@ -89,6 +112,7 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp 
           {!player.isConnected && <span className="offline-tag"> ⚪</span>}
         </div>
         <div className="player-chips">{fmtChips(player.chips)}</div>
+        {stats && stats.hands > 0 && <StatsHud stats={stats} onOpen={onOpenStats} />}
         {statusLabel && <div className="player-status">{statusLabel}</div>}
         {actionLabel && <div className="player-action-label">{actionLabel}</div>}
       </div>

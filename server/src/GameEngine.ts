@@ -268,6 +268,12 @@ export class GameEngine {
     return `${this.handNumber}:${this.actionCount}:${this.phase}:${this.getCurrentPlayerId()}`;
   }
 
+  /** The current (or just finished) hand's action log */
+  getHandLog(): HandLogEntry[] { return this.handLog; }
+
+  /** Players dealt into the current hand */
+  getDealtInIds(): string[] { return [...this.positions.keys()]; }
+
   getChipCounts(): Record<string, number> {
     return Object.fromEntries(this.players.map(p => [p.id, p.chips]));
   }

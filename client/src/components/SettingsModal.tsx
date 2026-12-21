@@ -34,6 +34,23 @@ export function SettingsModal({ settings, onChange, onClose }: Props) {
 
           <label className="settings-row">
             <div className="settings-label">
+              <span className="settings-label-name">Opponent stats</span>
+              <span className="settings-label-desc">
+                Shows each player's session stats on their seat: how often they play a hand and how
+                often they raise, plus a read on their style once there are enough hands. Click a
+                seat's stats for the full table and how to use it.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              className="settings-toggle"
+              checked={settings.showStats}
+              onChange={e => onChange({ ...settings, showStats: e.target.checked })}
+            />
+          </label>
+
+          <label className="settings-row">
+            <div className="settings-label">
               <span className="settings-label-name">Reveal all hands</span>
               <span className="settings-label-desc">
                 When a hand ends, see everyone's cards, including folded hands and winners nobody

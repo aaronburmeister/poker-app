@@ -183,3 +183,36 @@ describe('GameRoom — preferences', () => {
     expect(Object.keys(hostView.showdownHands!)).toHaveLength(0);
   });
 });
+
+describe('GameRoom — player stats', () => {
+  it('counts each finished hand once, for every player, and resets on rematch', () => {
+    const { room, hostId, guestId } = twoHumans();
+    room.startGame(hostId);
+    expect(room.getStateForPlayer(hostId).playerStats).toEqual({});
+
+    room.handleAction(currentId(room), { type: 'FOLD' });
+    const stats = room.getStateForPlayer(guestId).playerStats!;
+    expect(stats[hostId].hands).toBe(1);
+    expect(stats[guestId].hands).toBe(1);
+
+    // Further state changes during the showdown pause don't count the hand again
+    room.setPreferences(hostId, { revealAllHands: true });
+    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBe(1);
+
+    vi.advanceTimersByTime(DEFAULT_TIMING.nextHandDelayMs);
+    room.handleAction(currentId(room), { type: 'FOLD' });
+    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBe(2);
+
+    // Play to the end, then rematch
+    for (let hand = 0; hand < 100 && room.getPhase() !== 'finished'; hand++) {
+      vi.advanceTimersByTime(DEFAULT_TIMING.nextHandDelayMs);
+      while (!['showdown', 'finished'].includes(room.getPhase())) {
+        const id = currentId(room);
+        try { room.handleAction(id, { type: 'ALL_IN' }); } catch { room.handleAction(id, { type: 'CALL' }); }
+      }
+    }
+    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBeGreaterThan(2);
+    room.rematch(hostId);
+    expect(room.getStateForPlayer(hostId).playerStats).toEqual({});
+  });
+});

@@ -1,4 +1,5 @@
 import type { Position } from './positions';
+import type { PlayerStats } from './stats';
 
 // 'T' = Ten (two-char rank avoided for type safety; display layer renders it as "10")
 export type Rank = '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'T' | 'J' | 'Q' | 'K' | 'A';
@@ -138,6 +139,8 @@ export interface GameState {
   eliminatedThisHand?: string[];
   /** Set when phase === 'finished' */
   gameOver?: GameOverInfo;
+  /** Session stats for everyone at the table, keyed by playerId (updated as each hand ends) */
+  playerStats?: Record<string, PlayerStats>;
 }
 
 export interface BlindLevel {

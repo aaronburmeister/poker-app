@@ -56,7 +56,7 @@ The guide text lives in `client/src/learning/positionGuide.ts`. The charts are i
 ### More learning features
 - [x] **Preflop range charts**: a 13×13 grid for each position that highlights where your current hand falls (in the Position Guide). Possible next step: charts for facing a raise (3-bet or fold, by position).
 - [x] **Post-hand review**: each hand in History records your hole cards and seat (even when you fold) and lists your decisions. Each one shows the board, what you did, the Odds Assistant's advice and reasoning, whether they match, and whether a bet was sized inside the suggestion. Works with the Odds Assistant panel on or off, and is included in Copy.
-- [ ] **Opponent stats (HUD)**: VPIP, PFR, and aggression for each bot over the session. You learn to *spot* a Nit or a Maniac from their numbers instead of reading the label.
+- [x] **Opponent stats (HUD)**: the server tallies VPIP, PFR, AF and WTSD for every player over the session (`shared/src/stats.ts`). Each seat shows VPIP/PFR and, after 15 hands, a style read (Nit, TAG, LAG, Calling Station, Maniac). Looseness is judged against the table size, since everyone plays more hands short-handed. The **Player Stats** window explains each number and how to spot and play each style. Can be turned off in Settings.
 - [ ] **Drill mode**: show a spot (cards, position, action so far) and ask for fold/call/raise, then explain the answer. No full hand needed.
 - [ ] **Session summary**: hands played, win rate, biggest pot, and which recommendations you followed or ignored.
 
@@ -95,7 +95,8 @@ Bots call *more* often against two all-ins than against one, because the extra c
 - [ ] **Only bluff with bets, never with calls.** The bluff roll adds +0.3 to hand strength for *every* decision, so a LAG "bluffs" by calling an all-in with junk 22% of the time.
 - [ ] **Stack depth.** Play differently when short (push or fold at ≤ 15 BB) and when deep, and weigh stack-to-pot ratio after the flop. The current scaling for how much of the stack a call commits only applies to marginal hands.
 - [ ] **Cap re-raise wars.** Two aggressive bots re-raise each other until someone is all-in, because the strong-hand branch always re-raises. Require stronger hands for each 4-bet and 5-bet, even for a Maniac.
-- [ ] **A bot test harness.** Turn the simulation above into a test that checks each personality's calling and raising ranges stay within target bands, so tuning one personality can't quietly break another.
+- [ ] **A bot test harness.** Started: `server/src/__tests__/botStyles.test.ts` plays seeded bot-only games and checks the HUD reads each personality as its own style. Nit, Calling Station and Maniac pass. **TAG and LAG fail** (marked `it.fails`): 6-handed the TAG bot plays ~37% VPIP / 10% PFR and the LAG ~48% / 20%, which is loose-passive. When retuning, aim for about 20/16 (TAG) and 35/27 (LAG), then flip those tests to `it`. Next: also check calling ranges against bet sizes.
+- [ ] **Bots read the HUD.** Session stats are on the server, so bots could adjust to opponents: steal more from Nits, value bet Calling Stations, call Maniacs down lighter.
 
 ### Other improvements
 - [ ] **Relative hand strength after the flop.** Today it's `handRank / 8`, so a TAG folds two pair to any bet about 90% of the time, and a Nit folds trips. A pair that comes from the board is scored the same as top pair. Use Monte Carlo equity, or at least handle top/middle/bottom pair, kickers, and draws.

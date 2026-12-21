@@ -91,6 +91,7 @@ Open **Settings** (⚙) at the table:
 
 - **Odds Assistant** shows pot odds, outs, equity estimates and a recommended action on your turn.
 - **Position Guide** (bottom-right) explains how to play each seat, with an opening-range chart for each position. Every seat shows its position badge; hover it for a tip.
+- **Player Stats** (bottom-right, or click a seat's stats): each player's VPIP, PFR, aggression and showdown rate over the session, a read on their style after 15 hands, and how to play against each style. Can be turned off in Settings.
 - **Hand review**: open a hand in **History** to see your hole cards, your seat, and each of your decisions next to what the Odds Assistant would have done, and why. This works even with the Odds Assistant switched off.
 - **Reveal all hands** shows every player's cards when a hand ends, including folded hands, so you can see what your opponents were playing. This is on by default; turn it off for standard poker rules.
 

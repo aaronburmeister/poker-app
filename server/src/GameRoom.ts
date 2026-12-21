@@ -1,8 +1,9 @@
 import { randomBytes } from 'crypto';
 import type {
   BotDifficulty, BotPersonalityId, GameOverInfo, GameState, PlayerAction, PlayerPreferences,
-  RoomOptions, Standing,
+  PlayerStats, RoomOptions, Standing,
 } from '@poker/shared';
+import { addStats, EMPTY_STATS, tallyHand } from '@poker/shared';
 import { GameEngine } from './GameEngine';
 import { BotPlayer } from './BotPlayer';
 
@@ -74,6 +75,10 @@ export class GameRoom {
   /** Player ids in the order they busted out */
   private eliminationOrder: string[] = [];
   private gameOver: GameOverInfo | null = null;
+  /** Session stats per player (VPIP, PFR, …), for the opponent HUD */
+  private stats = new Map<string, PlayerStats>();
+  /** The last hand whose actions were added to `stats` */
+  private statsTalliedHand = 0;
   private readonly timing: RoomTiming;
   private nextHandTimer: ReturnType<typeof setTimeout> | null = null;
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
@@ -241,6 +246,8 @@ export class GameRoom {
     this.currentBlindLevelIndex = 0;
     this.eliminationOrder = [];
     this.gameOver = null;
+    this.stats.clear();
+    this.statsTalliedHand = 0;
     this.changed();
   }
 
@@ -260,6 +267,7 @@ export class GameRoom {
     const state = this.engine.getStateForPlayer(playerId, viewer?.preferences);
     state.roomCode = this.roomCode;
     state.hostId = this._hostId;
+    state.playerStats = Object.fromEntries(this.stats);
     return state;
   }
 
@@ -293,6 +301,7 @@ export class GameRoom {
     if (this.engine) {
       if (this.engine.getPhase() === 'showdown') {
         this.clearTurnTimer();
+        this.tallyStats();
         this.scheduleNextHand();
       } else {
         this.scheduleTurn();
@@ -358,6 +367,17 @@ export class GameRoom {
       engine.handleAction(playerId, { type: 'CHECK' });
     } catch {
       engine.handleAction(playerId, { type: 'FOLD' });
+    }
+  }
+
+  /** Add the finished hand to everyone's session stats (once per hand) */
+  private tallyStats(): void {
+    const engine = this.engine!;
+    if (engine.getHandNumber() === this.statsTalliedHand) return;
+    this.statsTalliedHand = engine.getHandNumber();
+    const tally = tallyHand(engine.getHandLog(), engine.getDealtInIds());
+    for (const [id, handStats] of Object.entries(tally)) {
+      this.stats.set(id, addStats(this.stats.get(id) ?? EMPTY_STATS, handStats));
     }
   }
 
@@ -542,6 +562,7 @@ export class GameRoom {
       handLog: [],
       showdownHands: {},
       gameOver: this.gameOver ?? undefined,
+      playerStats: Object.fromEntries(this.stats),
     };
   }
 }

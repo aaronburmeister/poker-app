@@ -10,6 +10,7 @@ import { SettingsModal } from './SettingsModal';
 import type { Settings } from '../settings';
 import { OddsPanel } from './OddsPanel';
 import { PositionGuide } from './PositionGuide';
+import { PlayerStatsModal } from './PlayerStatsModal';
 import { guideFor, type GuideId } from '../learning/positionGuide';
 
 interface Props {
@@ -45,6 +46,7 @@ function seatCoordinates(players: PlayerState[], myId: string): { x: number; y: 
 export function PokerTable({ state, handHistory, settings, onSettingsChange }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState<GuideId | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false);
   const seatCoords = seatCoordinates(state.players, state.myPlayerId);
   const pot = totalPot(state);
 
@@ -89,6 +91,8 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
               isSelf={player.id === state.myPlayerId}
               lastAction={state.roundActions[player.id]}
               headsUp={headsUp}
+              stats={settings.showStats ? state.playerStats?.[player.id] : undefined}
+              onOpenStats={() => setStatsOpen(true)}
             />
           </div>
         ))}
@@ -124,11 +128,15 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
 
       {/* Reference guides */}
       <div className="guide-buttons">
+        <button className="rankings-btn" onClick={() => setStatsOpen(true)}>
+          Player Stats
+        </button>
         <button className="rankings-btn" onClick={() => setGuideOpen(mySection ?? 'BTN')}>
           Position Guide
         </button>
         <HandRankingsGuide />
       </div>
+      {statsOpen && <PlayerStatsModal state={state} onClose={() => setStatsOpen(false)} />}
       {guideOpen && (
         <PositionGuide
           selected={guideOpen}

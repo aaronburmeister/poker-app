@@ -64,7 +64,8 @@ function handToPlainText(hand: CompletedHand): string {
     lines.push('');
     lines.push('Showdown');
     for (const info of Object.values(hand.showdownHands)) {
-      lines.push(`  ${info.playerName}: ${info.cards.map(cardStr).join(' ')} — ${info.handDescription}`);
+      const desc = info.handDescription ? ` — ${info.handDescription}` : '';
+      lines.push(`  ${info.playerName}: ${info.cards.map(cardStr).join(' ')}${desc}${info.folded ? ' (folded)' : ''}`);
     }
   }
 
@@ -159,7 +160,7 @@ function HandEntry({ hand }: { hand: CompletedHand }) {
             <div className="hh-result">
               <div className="hh-street-label">Showdown</div>
               {Object.values(hand.showdownHands).map((info, i) => (
-                <div key={i} className="hh-log-entry">
+                <div key={i} className={`hh-log-entry ${info.folded ? 'hh-folded-hand' : ''}`}>
                   <span className="hh-player-name">{info.playerName}</span>
                   {': '}
                   {info.cards.map((card, j) => (
@@ -167,7 +168,8 @@ function HandEntry({ hand }: { hand: CompletedHand }) {
                       {cardStr(card)}{' '}
                     </span>
                   ))}
-                  <span className="hh-hand-desc">— {info.handDescription}</span>
+                  {info.handDescription && <span className="hh-hand-desc">— {info.handDescription}</span>}
+                  {info.folded && <span className="hh-hand-desc"> (folded)</span>}
                 </div>
               ))}
             </div>

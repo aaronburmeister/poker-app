@@ -357,18 +357,14 @@ describe('GameEngine — winner determination & chip conservation', () => {
     }
 
     // Turn & River: check around
-    for (const _street of ['turn', 'river']) {
-      while (['turn', 'river'].includes(state(engine).phase) && state(engine).phase !== 'showdown') {
-        if (state(engine).phase === 'showdown') break;
-        engine.handleAction(currentId(engine), { type: 'CHECK' });
-      }
+    while (state(engine).phase !== 'showdown') {
+      engine.handleAction(currentId(engine), { type: 'CHECK' });
     }
 
     const s = state(engine);
-    if (s.phase === 'showdown' && s.winners) {
-      const totalChipsAfter = s.players.reduce((sum, p) => sum + p.chips, 0);
-      expect(totalChipsAfter).toBe(expected);
-    }
+    expect(s.winners!.length).toBeGreaterThan(0);
+    const totalChipsAfter = s.players.reduce((sum, p) => sum + p.chips, 0);
+    expect(totalChipsAfter).toBe(expected);
   });
 
   it('all-in player wins only up to their contribution per opponent', () => {
@@ -427,24 +423,14 @@ describe('GameEngine — card visibility', () => {
     engine.startHand();
 
     // Play to showdown via check-arounds
-    const sbId = currentId(engine);
-    engine.handleAction(sbId, { type: 'CALL' });
-    engine.handleAction(currentId(engine), { type: 'CHECK' });
-    for (const _street of ['flop', 'turn', 'river']) {
-      while (!['showdown', 'flop', 'turn', 'river'].includes(state(engine).phase) || state(engine).phase === _street) {
-        if (state(engine).phase === 'showdown') break;
-        engine.handleAction(currentId(engine), { type: 'CHECK' });
-      }
-      if (state(engine).phase === 'showdown') break;
+    engine.handleAction(currentId(engine), { type: 'CALL' });
+    while (state(engine).phase !== 'showdown') {
+      engine.handleAction(currentId(engine), { type: 'CHECK' });
     }
 
-    if (state(engine).phase === 'showdown') {
-      const asP1 = engine.getStateForPlayer('p1');
-      const opp = asP1.players.find(p => p.id !== 'p1')!;
-      // At showdown, opponent's cards should be revealed (non-null)
-      if (opp.status !== 'folded') {
-        expect(opp.cards.every(c => c !== null)).toBe(true);
-      }
-    }
+    const asP1 = engine.getStateForPlayer('p1');
+    const opp = asP1.players.find(p => p.id !== 'p1')!;
+    expect(opp.status).not.toBe('folded');
+    expect(opp.cards.every(c => c !== null)).toBe(true);
   });
 });

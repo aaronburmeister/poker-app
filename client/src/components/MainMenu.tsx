@@ -1,7 +1,8 @@
 import { useState, FormEvent } from 'react';
-import type { BlindLevel, BotDifficulty, BotPersonalityId, GameState, RoomOptions } from '@poker/shared';
+import type { BlindLevel, BotDifficulty, BotPersonalityId, GameState, RoomOptions, SeatAck } from '@poker/shared';
 import { PERSONALITIES } from '@poker/shared';
 import { socket } from '../socket';
+import { saveSeat } from '../session';
 
 // ── Blind structure data ──────────────────────────────────────────────────────
 
@@ -46,6 +47,7 @@ function computeBlindLevels(small: number, big: number, speed: TournamentSpeed, 
 
 interface Props {
   gameState: GameState | null;
+  onLeave: () => void;
 }
 
 const DEFAULT_OPTIONS: RoomOptions = {
@@ -57,9 +59,9 @@ const DEFAULT_OPTIONS: RoomOptions = {
   blindLevels: [{ small: 10, big: 20 }],
 };
 
-type Screen = 'home' | 'create' | 'join' | 'lobby';
+type Screen = 'home' | 'create' | 'join';
 
-export function MainMenu({ gameState }: Props) {
+export function MainMenu({ gameState, onLeave }: Props) {
   const [screen, setScreen] = useState<Screen>('home');
   const [playerName, setPlayerName] = useState('');
   const [roomCode, setRoomCode] = useState('');
@@ -82,14 +84,24 @@ export function MainMenu({ gameState }: Props) {
     }));
   }
 
+  // Whenever the server says we're in a lobby, show it
   const inLobby = gameState?.phase === 'waiting';
-  const isHost = inLobby && gameState?.myPlayerId === gameState?.players[0]?.id;
-
-  // Auto-enter lobby view when we have a waiting-phase state
-  if (inLobby && screen !== 'lobby') setScreen('lobby');
+  const isHost = inLobby && gameState?.myPlayerId === gameState?.hostId;
 
   function connect() {
     if (!socket.connected) socket.connect();
+  }
+
+  /** Remember the seat so a refresh can reclaim it */
+  function onSeated(fallbackError: string) {
+    return (result: SeatAck) => {
+      setLoading(false);
+      if (result.success && result.roomCode && result.playerId && result.token) {
+        saveSeat({ roomCode: result.roomCode, playerId: result.playerId, token: result.token });
+      } else {
+        setLocalError(result.error ?? fallbackError);
+      }
+    };
   }
 
   function handleCreate(e: FormEvent) {
@@ -98,10 +110,7 @@ export function MainMenu({ gameState }: Props) {
     connect();
     setLoading(true);
     setLocalError('');
-    socket.emit('create_room', { playerName: playerName.trim(), options }, result => {
-      setLoading(false);
-      if (!result.success) setLocalError(result.error ?? 'Failed to create room');
-    });
+    socket.emit('create_room', { playerName: playerName.trim(), options }, onSeated('Failed to create room'));
   }
 
   function handleJoin(e: FormEvent) {
@@ -110,10 +119,11 @@ export function MainMenu({ gameState }: Props) {
     connect();
     setLoading(true);
     setLocalError('');
-    socket.emit('join_room', { roomCode: roomCode.trim().toUpperCase(), playerName: playerName.trim() }, result => {
-      setLoading(false);
-      if (!result.success) setLocalError(result.error ?? 'Failed to join room');
-    });
+    socket.emit(
+      'join_room',
+      { roomCode: roomCode.trim().toUpperCase(), playerName: playerName.trim() },
+      onSeated('Failed to join room'),
+    );
   }
 
   function handleStartGame() {
@@ -146,7 +156,7 @@ export function MainMenu({ gameState }: Props) {
   }
 
   // ── Lobby screen ──────────────────────────────────────────────────────────
-  if (screen === 'lobby' && gameState) {
+  if (inLobby && gameState) {
     return (
       <div className="menu-container">
         <h1 className="menu-title">Texas Hold'em</h1>
@@ -185,7 +195,7 @@ export function MainMenu({ gameState }: Props) {
                             <button className="btn btn-sm btn-danger" onClick={() => handleRemoveBot(p.id)}>Remove</button>
                           </>
                         )}
-                        {!p.isBot && p.id === gameState.players[0]?.id && (
+                        {!p.isBot && p.id === gameState.hostId && (
                           <span className="host-badge">HOST</span>
                         )}
                       </div>
@@ -216,11 +226,16 @@ export function MainMenu({ gameState }: Props) {
               </li>
             ))}
           </ul>
-          {isHost && (
-            <div className="lobby-actions">
+          <div className="lobby-actions">
+            <button className="btn btn-ghost" onClick={() => { setScreen('home'); onLeave(); }}>
+              Leave
+            </button>
+            {isHost && (
               <button className="btn btn-secondary" onClick={() => handleAddBot('easy')}>
                 + Add Bot
               </button>
+            )}
+            {isHost && (
               <button
                 className="btn btn-primary"
                 onClick={handleStartGame}
@@ -228,8 +243,8 @@ export function MainMenu({ gameState }: Props) {
               >
                 Start Game
               </button>
-            </div>
-          )}
+            )}
+          </div>
           {!isHost && <p className="lobby-hint">Waiting for the host to start the game…</p>}
           {localError && <p className="form-error">{localError}</p>}
         </div>

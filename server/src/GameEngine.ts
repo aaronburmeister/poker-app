@@ -18,9 +18,26 @@ interface InternalPlayer {
   isConnected: boolean;
 }
 
+export interface EngineInit {
+  /** handNumber is incremented when each hand starts */
+  startingHandNumber?: number;
+  /** The button moves one seat past this player (skipping empty stacks) when the hand starts */
+  startingDealerPlayerId?: string;
+  /** Override the deck, e.g. to stack it in tests */
+  createDeck?: () => Deck;
+}
+
+export interface ViewOptions {
+  /** Reveal every player's hole cards when the hand ends, including folded hands */
+  revealAllHands?: boolean;
+}
+
+const BETTING_PHASES: ReadonlySet<GamePhase> = new Set(['preflop', 'flop', 'turn', 'river']);
+
 export class GameEngine {
   private players: InternalPlayer[];
   private deck: Deck;
+  private readonly createDeck: () => Deck;
   private communityCards: Card[];
   private phase: GamePhase;
   private dealerIndex: number;
@@ -29,22 +46,31 @@ export class GameEngine {
   private currentPlayerIndex: number;
   private playersToAct: Set<string>;
   private currentBet: number;
+  /** Size of the last *full* raise this street — the minimum raise increment */
   private lastRaiseSize: number;
+  /**
+   * The bet level each player matched the last time they acted this street.
+   * Used to decide whether an incomplete all-in raise reopened the betting for them.
+   */
+  private lastActedAtBet: Map<string, number>;
   private readonly smallBlindAmount: number;
   private readonly bigBlindAmount: number;
   private handNumber: number;
+  private actionCount: number;
   private winners: WinnerInfo[] | undefined;
   private lastAction: GameState['lastAction'];
   private roundActions: Map<string, NonNullable<GameState['lastAction']>>;
   private handLog: HandLogEntry[];
-  private showdownHands: Map<string, ShowdownHandInfo>;
+  /** Every dealt hand, evaluated at the end of the hand; filtered per viewer */
+  private revealedHands: Map<string, ShowdownHandInfo>;
+  /** True when two or more players were still in the hand at the end */
+  private contested: boolean;
   private eliminatedThisHand: string[];
 
   constructor(
     players: Pick<InternalPlayer, 'id' | 'name' | 'chips' | 'isBot' | 'seatIndex' | 'isConnected'>[],
     options: RoomOptions,
-    startingHandNumber = 0,
-    startingDealerPlayerId?: string,
+    init: EngineInit = {},
   ) {
     this.players = players.map(p => ({
       ...p,
@@ -53,7 +79,8 @@ export class GameEngine {
       totalBetThisHand: 0,
       status: 'sitting-out',
     }));
-    this.deck = new Deck();
+    this.createDeck = init.createDeck ?? (() => new Deck());
+    this.deck = this.createDeck();
     this.communityCards = [];
     this.phase = 'waiting';
     this.dealerIndex = 0;
@@ -63,18 +90,21 @@ export class GameEngine {
     this.playersToAct = new Set();
     this.currentBet = 0;
     this.lastRaiseSize = options.bigBlind;
+    this.lastActedAtBet = new Map();
     this.smallBlindAmount = options.smallBlind;
     this.bigBlindAmount = options.bigBlind;
-    this.handNumber = startingHandNumber;
-    if (startingDealerPlayerId) {
-      const idx = this.players.findIndex(p => p.id === startingDealerPlayerId);
+    this.handNumber = init.startingHandNumber ?? 0;
+    this.actionCount = 0;
+    if (init.startingDealerPlayerId) {
+      const idx = this.players.findIndex(p => p.id === init.startingDealerPlayerId);
       if (idx >= 0) this.dealerIndex = idx;
     }
     this.winners = undefined;
     this.lastAction = undefined;
     this.roundActions = new Map();
     this.handLog = [];
-    this.showdownHands = new Map();
+    this.revealedHands = new Map();
+    this.contested = false;
     this.eliminatedThisHand = [];
   }
 
@@ -82,13 +112,15 @@ export class GameEngine {
 
   startHand(): void {
     this.handNumber++;
-    this.deck = new Deck();
+    this.deck = this.createDeck();
     this.communityCards = [];
     this.winners = undefined;
     this.lastAction = undefined;
     this.roundActions = new Map();
+    this.lastActedAtBet = new Map();
     this.handLog = [];
-    this.showdownHands = new Map();
+    this.revealedHands = new Map();
+    this.contested = false;
     this.eliminatedThisHand = [];
 
     this.players.forEach(p => {
@@ -103,7 +135,8 @@ export class GameEngine {
 
     this.advanceDealer();
 
-    if (active.length === 2) {
+    const headsUp = active.length === 2;
+    if (headsUp) {
       // Heads-up: dealer = small blind, other = big blind
       this.smallBlindIndex = this.dealerIndex;
       this.bigBlindIndex = this.nextActiveIndex(this.dealerIndex);
@@ -119,13 +152,13 @@ export class GameEngine {
     const sb = this.players[this.smallBlindIndex];
     const bb = this.players[this.bigBlindIndex];
     this.handLog.push({ street: 'preflop', playerName: dealer.name, actionText: 'is the Dealer' });
-    this.handLog.push({ street: 'preflop', playerName: sb.name, actionText: 'posts small blind', amount: this.smallBlindAmount });
-    this.handLog.push({ street: 'preflop', playerName: bb.name, actionText: 'posts big blind', amount: this.bigBlindAmount });
+    this.handLog.push({ street: 'preflop', playerName: sb.name, actionText: 'posts small blind', amount: sb.bet });
+    this.handLog.push({ street: 'preflop', playerName: bb.name, actionText: 'posts big blind', amount: bb.bet });
 
     this.currentBet = this.bigBlindAmount;
     this.lastRaiseSize = this.bigBlindAmount;
 
-    // Deal two hole cards to each active player, starting left of dealer
+    // Deal two hole cards to each player in the hand, starting left of dealer
     for (let round = 0; round < 2; round++) {
       for (let i = 1; i <= this.players.length; i++) {
         const idx = (this.dealerIndex + i) % this.players.length;
@@ -137,40 +170,57 @@ export class GameEngine {
     }
 
     this.phase = 'preflop';
+    // Players who went all-in posting a blind have nothing left to decide
     this.playersToAct = new Set(this.activePlayers().map(p => p.id));
 
-    // Preflop action starts with UTG (player after BB), or dealer in heads-up
-    this.currentPlayerIndex = active.length === 2
+    // Blinds can leave nobody able to bet (e.g. heads-up and the button is all-in from
+    // the small blind) — then there's no preflop betting round; run the board out.
+    if (this.bettingRoundOver()) {
+      this.advancePhase();
+      return;
+    }
+
+    // Preflop action starts with UTG (player after BB), or the dealer heads-up —
+    // skipping anyone who is already all-in.
+    const firstSeat = headsUp
       ? this.dealerIndex
-      : this.nextActiveIndex(this.bigBlindIndex);
+      : (this.bigBlindIndex + 1) % this.players.length;
+    this.currentPlayerIndex = this.nextToActFrom(firstSeat);
   }
 
   handleAction(playerId: string, action: PlayerAction): void {
-    if (this.phase === 'waiting' || this.phase === 'showdown') {
+    if (!BETTING_PHASES.has(this.phase)) {
       throw new Error('No action allowed in current phase');
     }
     const player = this.players.find(p => p.id === playerId);
     if (!player) throw new Error('Player not found');
     if (this.players[this.currentPlayerIndex].id !== playerId) {
-      throw new Error("Not your turn");
+      throw new Error('Not your turn');
+    }
+    if (!this.playersToAct.has(playerId)) {
+      throw new Error('No action required from you right now');
     }
 
     this.applyAction(player, action);
+    this.actionCount++;
 
     if (this.onlyOnePlayerLeft()) {
       this.runShowdown();
-    } else if (this.playersToAct.size === 0) {
+    } else if (this.bettingRoundOver()) {
       this.advancePhase();
     } else {
       this.advanceCurrentPlayer();
     }
   }
 
-  getStateForPlayer(viewerId: string): GameState {
+  getStateForPlayer(viewerId: string, view: ViewOptions = {}): GameState {
+    const revealAll = view.revealAllHands ?? false;
+    const viewer = this.players.find(p => p.id === viewerId);
     return {
       roomCode: '',
+      hostId: '',
       phase: this.phase,
-      players: this.players.map((p, i) => this.toPlayerState(p, i, viewerId)),
+      players: this.players.map((p, i) => this.toPlayerState(p, i, viewerId, revealAll)),
       communityCards: this.communityCards,
       pots: this.calculatePots(),
       currentPlayerIndex: this.currentPlayerIndex,
@@ -178,16 +228,17 @@ export class GameEngine {
       smallBlindAmount: this.smallBlindAmount,
       bigBlindAmount: this.bigBlindAmount,
       currentBet: this.currentBet,
-      minRaise: Math.max(this.currentBet + this.lastRaiseSize, this.bigBlindAmount * 2),
+      minRaise: this.currentBet + this.lastRaiseSize,
       myPlayerId: viewerId,
-      isMyTurn: this.phase !== 'waiting' && this.phase !== 'showdown'
+      isMyTurn: BETTING_PHASES.has(this.phase)
         && this.players[this.currentPlayerIndex]?.id === viewerId,
+      canRaise: viewer !== undefined && viewer.status === 'active' && this.canRaise(viewer),
       winners: this.winners,
       handNumber: this.handNumber,
       lastAction: this.lastAction,
       roundActions: Object.fromEntries(this.roundActions),
       handLog: this.handLog,
-      showdownHands: Object.fromEntries(this.showdownHands),
+      showdownHands: this.visibleShowdownHands(revealAll),
       eliminatedThisHand: this.eliminatedThisHand,
     };
   }
@@ -198,9 +249,21 @@ export class GameEngine {
   }
 
   getPhase(): GamePhase { return this.phase; }
+  getHandNumber(): number { return this.handNumber; }
+  getDealerId(): string | null { return this.players[this.dealerIndex]?.id ?? null; }
+
   getCurrentPlayerId(): string | null {
-    if (this.phase === 'waiting' || this.phase === 'showdown') return null;
+    if (!BETTING_PHASES.has(this.phase)) return null;
     return this.players[this.currentPlayerIndex]?.id ?? null;
+  }
+
+  /** Changes every time a new decision is pending — used to schedule turn timers once per decision */
+  getTurnKey(): string {
+    return `${this.handNumber}:${this.actionCount}:${this.phase}:${this.getCurrentPlayerId()}`;
+  }
+
+  getChipCounts(): Record<string, number> {
+    return Object.fromEntries(this.players.map(p => [p.id, p.chips]));
   }
 
   // ─── Action processing ────────────────────────────────────────────────────
@@ -221,59 +284,96 @@ export class GameEngine {
 
       case 'CALL': {
         const owed = Math.min(this.currentBet - player.bet, player.chips);
-        this.applyChips(player, owed);
-        if (player.chips === 0) {
-          player.status = 'all-in';
-          this.lastAction = { playerId: player.id, actionText: 'goes all-in for', amount: player.bet };
+        if (owed <= 0) {
+          this.lastAction = { playerId: player.id, actionText: 'checks' };
         } else {
-          this.lastAction = { playerId: player.id, actionText: 'calls', amount: owed };
+          this.applyChips(player, owed);
+          if (player.chips === 0) {
+            player.status = 'all-in';
+            this.lastAction = { playerId: player.id, actionText: 'goes all-in for', amount: player.bet };
+          } else {
+            this.lastAction = { playerId: player.id, actionText: 'calls', amount: owed };
+          }
         }
         this.playersToAct.delete(player.id);
         break;
       }
 
       case 'RAISE': {
+        if (typeof action.amount !== 'number' || !Number.isInteger(action.amount)) {
+          throw new Error('Raise amount must be a whole number of chips');
+        }
         if (action.amount <= this.currentBet) throw new Error('Raise must exceed current bet');
-        const needed = action.amount - player.bet;
-        if (needed > player.chips) throw new Error('Not enough chips');
-        const raiseSize = action.amount - this.currentBet;
-        // Allow sub-min raise only when going all-in
-        if (raiseSize < this.lastRaiseSize && needed < player.chips) {
-          throw new Error(`Minimum raise to ${this.currentBet + this.lastRaiseSize}`);
-        }
-        this.applyChips(player, needed);
-        player.bet = action.amount;
-        this.lastRaiseSize = raiseSize;
-        this.currentBet = action.amount;
-        this.reopenAction(player.id);
-        if (player.chips === 0) {
-          player.status = 'all-in';
-          this.lastAction = { playerId: player.id, actionText: 'goes all-in for', amount: action.amount };
-        } else {
-          this.lastAction = { playerId: player.id, actionText: 'raises to', amount: action.amount };
-        }
+        if (action.amount - player.bet > player.chips) throw new Error('Not enough chips');
+        this.raiseTo(player, action.amount);
         break;
       }
 
       case 'ALL_IN': {
-        const chips = player.chips;
-        this.applyChips(player, chips);
-        player.status = 'all-in';
-        if (player.bet > this.currentBet) {
-          const raiseSize = player.bet - this.currentBet;
-          this.currentBet = player.bet;
-          if (raiseSize >= this.lastRaiseSize) this.lastRaiseSize = raiseSize;
-          this.reopenAction(player.id);
+        const total = player.bet + player.chips;
+        if (total > this.currentBet) {
+          this.raiseTo(player, total);
+        } else {
+          // All-in for no more than the current bet is just a (short) call
+          this.applyChips(player, player.chips);
+          player.status = 'all-in';
+          this.playersToAct.delete(player.id);
+          this.lastAction = { playerId: player.id, actionText: 'goes all-in for', amount: player.bet };
         }
-        this.playersToAct.delete(player.id);
-        this.lastAction = { playerId: player.id, actionText: 'goes all-in for', amount: player.bet };
         break;
       }
+
+      default:
+        throw new Error('Unknown action');
     }
-    if (this.lastAction) {
-      this.roundActions.set(player.id, this.lastAction);
-      this.handLog.push({ street: this.phase, playerName: player.name, actionText: this.lastAction.actionText, amount: this.lastAction.amount });
+
+    if (player.status !== 'folded') this.lastActedAtBet.set(player.id, this.currentBet);
+    this.roundActions.set(player.id, this.lastAction!);
+    this.handLog.push({
+      street: this.phase,
+      playerName: player.name,
+      actionText: this.lastAction!.actionText,
+      amount: this.lastAction!.amount,
+    });
+  }
+
+  /** Bet or raise so `player`'s total bet this street becomes `total` */
+  private raiseTo(player: InternalPlayer, total: number): void {
+    if (!this.canRaise(player)) {
+      throw new Error('The betting was not reopened — you can only call or fold');
     }
+    const raiseSize = total - this.currentBet;
+    const isAllIn = total - player.bet === player.chips;
+    const isFullRaise = raiseSize >= this.lastRaiseSize;
+    // A raise smaller than the minimum is only allowed as an all-in
+    if (!isFullRaise && !isAllIn) {
+      throw new Error(`Minimum raise is to ${this.currentBet + this.lastRaiseSize}`);
+    }
+
+    const isOpeningBet = this.currentBet === 0;
+    this.applyChips(player, total - player.bet);
+    // An incomplete all-in raise doesn't change the minimum raise increment
+    if (isFullRaise) this.lastRaiseSize = raiseSize;
+    this.currentBet = total;
+    this.reopenAction(player.id);
+
+    if (isAllIn) {
+      player.status = 'all-in';
+      this.lastAction = { playerId: player.id, actionText: 'goes all-in for', amount: total };
+    } else {
+      this.lastAction = { playerId: player.id, actionText: isOpeningBet ? 'bets' : 'raises to', amount: total };
+    }
+  }
+
+  /**
+   * A player may raise unless they already acted this street and have since faced
+   * less than a full raise (TDA rule: an incomplete all-in raise does not reopen the
+   * betting for players who already acted — they may only call or fold).
+   * Several incomplete raises that add up to a full raise do reopen it.
+   */
+  private canRaise(player: InternalPlayer): boolean {
+    const actedAt = this.lastActedAtBet.get(player.id);
+    return actedAt === undefined || this.currentBet - actedAt >= this.lastRaiseSize;
   }
 
   private applyChips(player: InternalPlayer, amount: number): void {
@@ -282,6 +382,7 @@ export class GameEngine {
     player.totalBetThisHand += amount;
   }
 
+  /** Everyone still active must respond to the new bet */
   private reopenAction(exceptId: string): void {
     this.players.forEach(p => {
       if (p.id !== exceptId && p.status === 'active') {
@@ -291,14 +392,53 @@ export class GameEngine {
     this.playersToAct.delete(exceptId);
   }
 
+  /**
+   * The betting round is over when nobody is left to act, or when at most one player
+   * can still bet and they have nothing to call (everyone else is all-in or folded).
+   */
+  private bettingRoundOver(): boolean {
+    if (this.playersToAct.size === 0) return true;
+    const active = this.activePlayers();
+    if (active.length === 0) return true;
+    if (active.length === 1) {
+      const highestBet = Math.max(...this.livePlayers().map(p => p.bet));
+      return active[0].bet >= highestBet;
+    }
+    return false;
+  }
+
+  /**
+   * When the betting round ends, chips nobody matched go back to the player who bet
+   * them — they aren't part of any pot.
+   */
+  private returnUncalledBet(): void {
+    const contributors = this.players
+      .filter(p => p.totalBetThisHand > 0)
+      .sort((a, b) => b.totalBetThisHand - a.totalBetThisHand);
+    if (contributors.length === 0) return;
+
+    const [top, second] = contributors;
+    const excess = top.totalBetThisHand - (second?.totalBetThisHand ?? 0);
+    if (excess <= 0) return;
+
+    top.chips += excess;
+    top.totalBetThisHand -= excess;
+    top.bet = Math.max(0, top.bet - excess);
+    if (top.status === 'all-in' && top.chips > 0) top.status = 'active';
+    this.handLog.push({ street: this.phase, playerName: top.name, actionText: 'gets uncalled bet back', amount: excess });
+  }
+
   // ─── Phase transitions ────────────────────────────────────────────────────
 
   private advancePhase(): void {
+    this.returnUncalledBet();
+
     // Reset round-bets; totalBetThisHand carries forward for pot calculation
     this.players.forEach(p => { p.bet = 0; });
     this.currentBet = 0;
     this.lastRaiseSize = this.bigBlindAmount;
     this.roundActions = new Map();
+    this.lastActedAtBet = new Map();
 
     if (this.phase === 'river') {
       this.runShowdown();
@@ -344,12 +484,15 @@ export class GameEngine {
     }
 
     this.playersToAct = new Set(this.activePlayers().map(p => p.id));
-    this.currentPlayerIndex = this.nextActiveIndex(this.dealerIndex);
+    this.currentPlayerIndex = this.nextToActFrom((this.dealerIndex + 1) % this.players.length);
   }
 
   private runShowdown(): void {
+    this.returnUncalledBet();
+    this.contested = this.livePlayers().length >= 2;
     this.phase = 'showdown';
     this.winners = this.determineWinners();
+    this.revealedHands = this.evaluateAllHands();
     // Detect players who entered this hand and finished with no chips
     this.eliminatedThisHand = this.players
       .filter(p => p.chips === 0 && p.totalBetThisHand > 0)
@@ -378,21 +521,23 @@ export class GameEngine {
       }
 
       // Evaluate all eligible hands
-      const allCards = this.communityCards;
       const evaluated = eligible.map(p => ({
         player: p,
-        hand: getBestHand([...p.holeCards, ...allCards]),
+        hand: getBestHand([...p.holeCards, ...this.communityCards]),
       }));
 
       evaluated.sort((a, b) => compareHands(b.hand, a.hand));
       const best = evaluated[0].hand;
-      const winners = evaluated.filter(e => compareHands(e.hand, best) === 0);
+      // Odd chips go to the first winner left of the button
+      const winners = evaluated
+        .filter(e => compareHands(e.hand, best) === 0)
+        .sort((a, b) => this.seatsLeftOfButton(a.player) - this.seatsLeftOfButton(b.player));
 
       const share = Math.floor(pot.amount / winners.length);
       const leftover = pot.amount - share * winners.length;
 
       winners.forEach((w, i) => {
-        const amount = share + (i === 0 ? leftover : 0);
+        const amount = share + (i < leftover ? 1 : 0);
         w.player.chips += amount;
         results.push({
           playerId: w.player.id,
@@ -404,16 +549,34 @@ export class GameEngine {
       });
     }
 
-    if (this.communityCards.length === 5) {
-      this.players
-        .filter(p => p.status !== 'folded' && p.status !== 'sitting-out' && p.holeCards.length >= 2)
-        .forEach(p => {
-          const hand = getBestHand([...p.holeCards, ...this.communityCards]);
-          this.showdownHands.set(p.id, { playerName: p.name, cards: p.holeCards, handDescription: hand.description });
-        });
-    }
-
     return results;
+  }
+
+  /** Every dealt hand with a description where possible. Who sees which is decided per viewer. */
+  private evaluateAllHands(): Map<string, ShowdownHandInfo> {
+    const hands = new Map<string, ShowdownHandInfo>();
+    for (const p of this.players) {
+      if (p.holeCards.length < 2 || p.status === 'sitting-out') continue;
+      const handDescription = this.communityCards.length >= 3
+        ? getBestHand([...p.holeCards, ...this.communityCards]).description
+        : undefined;
+      hands.set(p.id, {
+        playerName: p.name,
+        cards: p.holeCards,
+        handDescription,
+        folded: p.status === 'folded',
+      });
+    }
+    return hands;
+  }
+
+  private visibleShowdownHands(revealAll: boolean): Record<string, ShowdownHandInfo> {
+    if (this.phase !== 'showdown') return {};
+    const visible: Record<string, ShowdownHandInfo> = {};
+    for (const [id, info] of this.revealedHands) {
+      if (revealAll || (this.contested && !info.folded)) visible[id] = info;
+    }
+    return visible;
   }
 
   // ─── Pot calculation ──────────────────────────────────────────────────────
@@ -429,12 +592,10 @@ export class GameEngine {
 
     let processed = 0;
     while (contribs.some(c => c.amount > processed)) {
+      // Everyone who paid into the [processed..level] slice
       const remaining = contribs.filter(c => c.amount > processed);
       const level = remaining[0].amount;
-      const levelSize = level - processed;
-      const potAmount = levelSize * remaining.length;
-      // Also include those who contributed exactly 'processed' (they paid into this level too via earlier pots)
-      // Actually: remaining already gives exactly those who paid into [processed..level]
+      const potAmount = (level - processed) * remaining.length;
       const eligible = remaining.filter(c => !c.folded).map(c => c.id);
 
       if (potAmount > 0) {
@@ -464,8 +625,18 @@ export class GameEngine {
     return this.players.filter(p => p.status === 'active');
   }
 
+  /** Players still contesting the pot (active or all-in) */
+  private livePlayers(): InternalPlayer[] {
+    return this.players.filter(p => p.status !== 'folded' && p.status !== 'sitting-out');
+  }
+
   private onlyOnePlayerLeft(): boolean {
-    return this.players.filter(p => p.status !== 'folded' && p.status !== 'sitting-out').length === 1;
+    return this.livePlayers().length === 1;
+  }
+
+  private seatsLeftOfButton(p: InternalPlayer): number {
+    const n = this.players.length;
+    return (this.players.indexOf(p) - this.dealerIndex - 1 + n) % n;
   }
 
   private advanceDealer(): void {
@@ -487,14 +658,17 @@ export class GameEngine {
     return from;
   }
 
-  private advanceCurrentPlayer(): void {
-    for (let i = 1; i <= this.players.length; i++) {
-      const idx = (this.currentPlayerIndex + i) % this.players.length;
-      if (this.playersToAct.has(this.players[idx].id)) {
-        this.currentPlayerIndex = idx;
-        return;
-      }
+  /** First seat at or after `start` (clockwise) that still has to act */
+  private nextToActFrom(start: number): number {
+    for (let i = 0; i < this.players.length; i++) {
+      const idx = (start + i) % this.players.length;
+      if (this.playersToAct.has(this.players[idx].id)) return idx;
     }
+    return start;
+  }
+
+  private advanceCurrentPlayer(): void {
+    this.currentPlayerIndex = this.nextToActFrom((this.currentPlayerIndex + 1) % this.players.length);
   }
 
   private postBlind(idx: number, amount: number): void {
@@ -506,8 +680,10 @@ export class GameEngine {
     if (p.chips === 0) p.status = 'all-in';
   }
 
-  private toPlayerState(p: InternalPlayer, idx: number, viewerId: string): PlayerState {
-    const revealCards = p.id === viewerId || this.phase === 'showdown';
+  private toPlayerState(p: InternalPlayer, idx: number, viewerId: string, revealAll: boolean): PlayerState {
+    const revealed = this.phase === 'showdown' && p.holeCards.length >= 2 && (
+      revealAll || (this.contested && p.status !== 'folded' && p.status !== 'sitting-out')
+    );
     return {
       id: p.id,
       name: p.name,
@@ -518,7 +694,7 @@ export class GameEngine {
       isBot: p.isBot,
       isConnected: p.isConnected,
       seatIndex: p.seatIndex,
-      cards: revealCards
+      cards: p.id === viewerId || revealed
         ? p.holeCards
         : p.holeCards.map(() => null),
       isDealer: idx === this.dealerIndex,

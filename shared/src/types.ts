@@ -28,7 +28,11 @@ export interface PlayerState {
   personality?: BotPersonalityId;
 }
 
-export type GamePhase = 'waiting' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
+/**
+ * 'waiting'  — lobby, before the first hand
+ * 'finished' — one player has all the chips; see GameState.gameOver
+ */
+export type GamePhase = 'waiting' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'finished';
 
 export interface PotInfo {
   amount: number;
@@ -61,7 +65,32 @@ export interface HandLogEntry {
 export interface ShowdownHandInfo {
   playerName: string;
   cards: Card[];
-  handDescription: string;
+  /** Absent when the hand ended before the flop (no 5-card hand to describe) */
+  handDescription?: string;
+  /** True for a hand that was folded — only sent to viewers with `revealAllHands` on */
+  folded?: boolean;
+}
+
+/** Per-player settings the server needs to know about */
+export interface PlayerPreferences {
+  /**
+   * Show every player's hole cards when a hand ends — including folded hands and
+   * uncontested winners. Not standard poker; a learning aid.
+   */
+  revealAllHands: boolean;
+}
+
+export interface Standing {
+  playerId: string;
+  name: string;
+  /** 1 = winner */
+  place: number;
+}
+
+export interface GameOverInfo {
+  winnerId: string;
+  winnerName: string;
+  standings: Standing[];
 }
 
 export interface GameState {
@@ -80,7 +109,13 @@ export interface GameState {
   /** Minimum total-bet amount for a legal raise */
   minRaise: number;
   myPlayerId: string;
+  hostId: string;
   isMyTurn: boolean;
+  /**
+   * Whether the viewer may raise when it's their turn. False when an all-in for less
+   * than a full raise didn't reopen the betting for them — they can only call or fold.
+   */
+  canRaise: boolean;
   winners?: WinnerInfo[];
   handNumber: number;
   lastAction?: LastAction;
@@ -88,10 +123,15 @@ export interface GameState {
   roundActions: Record<string, LastAction>;
   /** Full action log for the current hand — use at showdown to save history */
   handLog: HandLogEntry[];
-  /** Evaluated hands for non-folded players at showdown; keyed by playerId */
+  /**
+   * Hands revealed when the hand ended, keyed by playerId: live hands at a contested
+   * showdown, plus (with `revealAllHands`) folded hands and uncontested winners.
+   */
   showdownHands?: Record<string, ShowdownHandInfo>;
   /** Players who entered this hand and finished with 0 chips */
   eliminatedThisHand?: string[];
+  /** Set when phase === 'finished' */
+  gameOver?: GameOverInfo;
 }
 
 export interface BlindLevel {

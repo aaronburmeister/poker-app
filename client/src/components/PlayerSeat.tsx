@@ -17,6 +17,7 @@ function formatActionLabel(action: LastAction): string {
   switch (action.actionText) {
     case 'checks':       return 'CHECKED';
     case 'calls':        return `CALLED${amt}`;
+    case 'bets':         return `BET${amt}`;
     case 'raises to':    return `RAISED TO${amt}`;
     case 'goes all-in for': return `ALL IN${amt}`;
     default:             return action.actionText.toUpperCase();

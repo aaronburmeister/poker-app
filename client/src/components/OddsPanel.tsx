@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { Card, GameState, Rank, Suit } from '@poker/shared';
+import type { Card, GameState, PlayerState, Rank, Suit } from '@poker/shared';
 import { getBestHand, compareHands, HandRank } from '@poker/shared';
 
 // ── Deck ─────────────────────────────────────────────────────────────────────
@@ -599,6 +599,24 @@ interface Props {
 function fmtChips(n: number) { return n.toLocaleString(); }
 function pct(n: number) { return `${Math.round(n)}%`; }
 
+/**
+ * Seat name for the Odds Assistant. Blinds and button come from the server's flags
+ * (heads-up, the button is also the small blind); other seats are named by how many
+ * players act after them before the button.
+ */
+function positionName(state: GameState, me: PlayerState): string {
+  if (me.isDealer) return 'button';
+  if (me.isSmallBlind) return 'small blind';
+  if (me.isBigBlind) return 'big blind';
+  const n = state.players.length;
+  const myIndex = state.players.findIndex(p => p.id === me.id);
+  const seatsFromButton = (myIndex - state.dealerIndex + n) % n; // UTG = 3
+  const nonBlindSeats = n - 3;                                    // UTG .. cutoff
+  const seat = seatsFromButton - 3;                               // 0 = UTG
+  if (seat === nonBlindSeats - 1) return 'cutoff';
+  return seat < Math.ceil((nonBlindSeats - 1) / 2) ? 'early position' : 'middle position';
+}
+
 export function OddsPanel({ state }: Props) {
   if (!state.isMyTurn) return null;
 
@@ -608,6 +626,11 @@ export function OddsPanel({ state }: Props) {
   const myCards = me.cards.filter((c): c is Card => c !== null);
   if (myCards.length < 2) return null;
 
+  return <OddsPanelBody state={state} me={me} myCards={myCards} />;
+}
+
+// Hooks live here, below the early returns above, so they run on every render of this component
+function OddsPanelBody({ state, me, myCards }: { state: GameState; me: PlayerState; myCards: Card[] }) {
   const community = state.communityCards;
   const callAmount = Math.max(0, state.currentBet - me.bet);
   const currentPot = state.pots.reduce((s, p) => s + p.amount, 0);
@@ -777,15 +800,7 @@ export function OddsPanel({ state }: Props) {
   const phase = isPreflop ? 'preflop' : onRiver ? 'river' : cardsToRiver === 1 ? 'turn' : 'flop';
   const handContext = isPreflop ? (preflopStrength?.label ?? '') : (handName ?? '');
 
-  const myIndex = state.players.findIndex(p => p.id === state.myPlayerId);
-  const n = state.players.length;
-  const relPos = (myIndex - state.dealerIndex + n) % n;
-  const position = relPos === 0 ? 'button'
-    : relPos === 1 ? 'small blind'
-    : relPos === 2 ? 'big blind'
-    : relPos === n - 1 && n > 3 ? 'late position'
-    : relPos <= Math.ceil(n / 3) ? 'early position'
-    : 'middle position';
+  const position = positionName(state, me);
 
   const explainUrl = `https://www.google.com/search?q=${encodeURIComponent(
     `poker strategy why ${recommendation.action.toLowerCase()} ${handContext} ${phase} ${position}`.trim()

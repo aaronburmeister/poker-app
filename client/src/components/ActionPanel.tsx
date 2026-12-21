@@ -10,17 +10,30 @@ function fmtChips(n: number): string {
   return n.toLocaleString();
 }
 
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(Math.max(n, min), max);
+}
+
+/**
+ * Remount (via `key`) for each new decision so the slider starts at the minimum raise.
+ */
 export function ActionPanel({ state }: Props) {
   const me = state.players.find(p => p.id === state.myPlayerId);
-  const [raiseAmount, setRaiseAmount] = useState(state.minRaise);
+  const [raiseInput, setRaiseInput] = useState<number | null>(null);
 
   if (!state.isMyTurn || !me || me.status !== 'active') return null;
 
-  const callAmount = state.currentBet - me.bet;
+  const callAmount = Math.max(0, state.currentBet - me.bet);
+  const allInTotal = me.bet + me.chips;
   const canCheck = callAmount === 0;
-  const canCall = callAmount > 0 && callAmount < me.chips;
-  const canRaise = me.chips > callAmount;
-  const maxRaise = me.bet + me.chips;
+  const callIsAllIn = callAmount >= me.chips;
+  const canCall = callAmount > 0 && !callIsAllIn;
+  // Raising needs chips beyond the call, and the betting must be open to us
+  const canRaise = state.canRaise && allInTotal > state.currentBet;
+  // When the minimum raise is more than we have, the only raise is all-in
+  const showRaiseSlider = canRaise && state.minRaise < allInTotal;
+  const raiseTo = clamp(raiseInput ?? state.minRaise, state.minRaise, allInTotal);
+  const raiseLabel = state.currentBet === 0 ? 'Bet' : 'Raise to';
 
   function send(action: PlayerAction) {
     socket.emit('player_action', action);
@@ -28,9 +41,12 @@ export function ActionPanel({ state }: Props) {
 
   return (
     <div className="action-panel">
-      <button className="btn btn-danger" onClick={() => send({ type: 'FOLD' })}>
-        Fold
-      </button>
+      {/* Folding when you could check for free is never right */}
+      {!canCheck && (
+        <button className="btn btn-danger" onClick={() => send({ type: 'FOLD' })}>
+          Fold
+        </button>
+      )}
 
       {canCheck && (
         <button className="btn btn-secondary" onClick={() => send({ type: 'CHECK' })}>
@@ -44,28 +60,31 @@ export function ActionPanel({ state }: Props) {
         </button>
       )}
 
-      {canRaise && (
+      {showRaiseSlider && (
         <div className="raise-controls">
           <input
             type="range"
             min={state.minRaise}
-            max={maxRaise}
+            max={allInTotal}
             step={state.bigBlindAmount}
-            value={Math.min(raiseAmount, maxRaise)}
-            onChange={e => setRaiseAmount(Number(e.target.value))}
+            value={raiseTo}
+            onChange={e => setRaiseInput(Number(e.target.value))}
+            aria-label="Raise amount"
           />
           <button
             className="btn btn-primary"
-            onClick={() => send({ type: 'RAISE', amount: Math.min(raiseAmount, maxRaise) })}
+            onClick={() => send({ type: 'RAISE', amount: raiseTo })}
           >
-            Raise to {fmtChips(Math.min(raiseAmount, maxRaise))}
+            {raiseLabel} {fmtChips(raiseTo)}
           </button>
         </div>
       )}
 
-      <button className="btn btn-warning" onClick={() => send({ type: 'ALL_IN' })}>
-        All In ({fmtChips(me.chips)})
-      </button>
+      {(canRaise || callIsAllIn) && (
+        <button className="btn btn-warning" onClick={() => send({ type: 'ALL_IN' })}>
+          {callIsAllIn ? 'Call all-in' : 'All In'} ({fmtChips(me.chips)})
+        </button>
+      )}
     </div>
   );
 }

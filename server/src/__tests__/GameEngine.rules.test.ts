@@ -265,3 +265,28 @@ describe('which hands are revealed when the hand ends', () => {
     expect(visible(e, 'p3', true)).toEqual(['p3']);
   });
 });
+
+describe('positions', () => {
+  it('names every seat relative to the button', () => {
+    const e = makeEngine([1000, 1000, 1000, 1000, 1000, 1000]); // button = p2 on the first hand
+    e.startHand();
+    const positions = Object.fromEntries(view(e).players.map(p => [p.id, p.position]));
+    expect(positions).toEqual({ p2: 'BTN', p3: 'SB', p4: 'BB', p5: 'UTG', p6: 'HJ', p1: 'CO' });
+  });
+
+  it('heads-up: the button (who is also the small blind) is BTN', () => {
+    const e = makeEngine([1000, 1000]);
+    e.startHand();
+    const s = view(e);
+    const btn = s.players.find(p => p.position === 'BTN')!;
+    expect(btn.isDealer && btn.isSmallBlind).toBe(true);
+    expect(s.players.find(p => p.position === 'BB')!.isBigBlind).toBe(true);
+  });
+
+  it('players with no chips are not given a position', () => {
+    const e = makeEngine([1000, 1000, 0, 1000]);
+    e.startHand();
+    // Button moves to p2; p3 is skipped, so p4 posts the small blind
+    expect(view(e).players.map(p => p.position)).toEqual(['BB', 'BTN', undefined, 'SB']);
+  });
+});

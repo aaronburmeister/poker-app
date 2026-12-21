@@ -15,7 +15,7 @@ A multiplayer Texas Hold'em poker app built with TypeScript, React, and Socket.i
 
 ```
 poker/
-├── shared/       # Types and Socket.io event definitions used by both client and server
+├── shared/       # Types, Socket.io events, hand evaluator, positions and range charts
 ├── server/       # Game server — all game logic lives here
 │   └── src/
 │       ├── Deck.ts           # 52-card deck with Fisher-Yates shuffle
@@ -38,7 +38,10 @@ poker/
         │   ├── OddsPanel.tsx         # Odds Assistant: equity, outs, pot odds, recommendations
         │   ├── HandHistoryPanel.tsx  # Completed hands, copyable as text
         │   ├── HandRankingsGuide.tsx # Hand rankings reference
+        │   ├── PositionGuide.tsx     # Position Guide modal
+        │   ├── RangeChart.tsx        # 13×13 starting-hand chart
         │   └── SettingsModal.tsx     # Learning tools toggles
+        ├── learning/                 # Teaching content and advice rules (position guide)
         ├── settings.ts               # Settings (saved in localStorage)
         ├── session.ts                # Seat credentials for reconnecting after a refresh
         └── socket.ts                 # Typed Socket.io client
@@ -87,6 +90,7 @@ Refreshing the page or briefly losing connection keeps your seat. If you're away
 Open **Settings** (⚙) at the table:
 
 - **Odds Assistant** shows pot odds, outs, equity estimates and a recommended action on your turn.
+- **Position Guide** (bottom-right) explains how to play each seat, with an opening-range chart for each position. Every seat shows its position badge; hover it for a tip.
 - **Reveal all hands** shows every player's cards when a hand ends, including folded hands, so you can see what your opponents were playing. This is on by default; turn it off for standard poker rules.
 
 ## Roadmap

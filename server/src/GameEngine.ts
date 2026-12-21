@@ -1,7 +1,8 @@
 import type {
   Card, GamePhase, GameState, HandLogEntry, PlayerAction,
-  PlayerState, PlayerStatus, PotInfo, RoomOptions, ShowdownHandInfo, WinnerInfo,
+  PlayerState, PlayerStatus, Position, PotInfo, RoomOptions, ShowdownHandInfo, WinnerInfo,
 } from '@poker/shared';
+import { tablePositions } from '@poker/shared';
 import { Deck } from './Deck';
 import { getBestHand, compareHands } from './HandEvaluator';
 
@@ -66,6 +67,8 @@ export class GameEngine {
   /** True when two or more players were still in the hand at the end */
   private contested: boolean;
   private eliminatedThisHand: string[];
+  /** Position of each player dealt into the current hand */
+  private positions: Map<string, Position>;
 
   constructor(
     players: Pick<InternalPlayer, 'id' | 'name' | 'chips' | 'isBot' | 'seatIndex' | 'isConnected'>[],
@@ -106,6 +109,7 @@ export class GameEngine {
     this.revealedHands = new Map();
     this.contested = false;
     this.eliminatedThisHand = [];
+    this.positions = new Map();
   }
 
   // ─── Public API ───────────────────────────────────────────────────────────
@@ -144,6 +148,8 @@ export class GameEngine {
       this.smallBlindIndex = this.nextActiveIndex(this.dealerIndex);
       this.bigBlindIndex = this.nextActiveIndex(this.smallBlindIndex);
     }
+
+    this.assignPositions();
 
     this.postBlind(this.smallBlindIndex, this.smallBlindAmount);
     this.postBlind(this.bigBlindIndex, this.bigBlindAmount);
@@ -671,6 +677,16 @@ export class GameEngine {
     this.currentPlayerIndex = this.nextToActFrom((this.currentPlayerIndex + 1) % this.players.length);
   }
 
+  /** Name every dealt-in seat (BTN, SB, BB, UTG, …) relative to the button */
+  private assignPositions(): void {
+    const dealtIn = this.players
+      .map((p, idx) => ({ p, idx }))
+      .filter(({ p }) => p.status === 'active');
+    const buttonAt = dealtIn.findIndex(({ idx }) => idx === this.dealerIndex);
+    const names = tablePositions(dealtIn.length, buttonAt);
+    this.positions = new Map(dealtIn.map(({ p }, i) => [p.id, names[i]]));
+  }
+
   private postBlind(idx: number, amount: number): void {
     const p = this.players[idx];
     const actual = Math.min(amount, p.chips);
@@ -700,6 +716,7 @@ export class GameEngine {
       isDealer: idx === this.dealerIndex,
       isSmallBlind: idx === this.smallBlindIndex,
       isBigBlind: idx === this.bigBlindIndex,
+      position: this.positions.get(p.id),
     };
   }
 }

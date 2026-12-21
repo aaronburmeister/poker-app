@@ -1,3 +1,5 @@
+import type { Position } from './positions';
+
 // 'T' = Ten (two-char rank avoided for type safety; display layer renders it as "10")
 export type Rank = '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'T' | 'J' | 'Q' | 'K' | 'A';
 export type Suit = 'hearts' | 'diamonds' | 'clubs' | 'spades';
@@ -24,6 +26,8 @@ export interface PlayerState {
   isDealer: boolean;
   isSmallBlind: boolean;
   isBigBlind: boolean;
+  /** Seat position for the current hand (absent in the lobby and for players not dealt in) */
+  position?: Position;
   /** Only set for bot players */
   personality?: BotPersonalityId;
 }

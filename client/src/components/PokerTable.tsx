@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { GameState, PlayerState } from '@poker/shared';
+import { handKey } from '@poker/shared';
 import { CardComponent } from './CardComponent';
 import { PlayerSeat } from './PlayerSeat';
 import { ActionPanel } from './ActionPanel';
@@ -8,6 +9,8 @@ import { HandRankingsGuide } from './HandRankingsGuide';
 import { SettingsModal } from './SettingsModal';
 import type { Settings } from '../settings';
 import { OddsPanel } from './OddsPanel';
+import { PositionGuide } from './PositionGuide';
+import { guideFor, type GuideId } from '../learning/positionGuide';
 
 interface Props {
   state: GameState;
@@ -24,7 +27,7 @@ function totalPot(state: GameState): number {
   return state.pots.reduce((s, p) => s + p.amount, 0);
 }
 
-function seatPositions(players: PlayerState[], myId: string): { x: number; y: number }[] {
+function seatCoordinates(players: PlayerState[], myId: string): { x: number; y: number }[] {
   const n = players.length;
   const myIdx = players.findIndex(p => p.id === myId);
   const cx = 50, cy = 50, rx = 42, ry = 38;
@@ -41,8 +44,15 @@ function seatPositions(players: PlayerState[], myId: string): { x: number; y: nu
 
 export function PokerTable({ state, handHistory, settings, onSettingsChange }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const positions = seatPositions(state.players, state.myPlayerId);
+  const [guideOpen, setGuideOpen] = useState<GuideId | null>(null);
+  const seatCoords = seatCoordinates(state.players, state.myPlayerId);
   const pot = totalPot(state);
+
+  const headsUp = state.players.length === 2;
+  const me = state.players.find(p => p.id === state.myPlayerId);
+  const mySection = me?.position ? guideFor(me.position, headsUp) : undefined;
+  const myCards = me?.cards.filter(c => c !== null) ?? [];
+  const myHand = myCards.length === 2 ? handKey(myCards) : null;
 
   return (
     <div className="table-container">
@@ -71,13 +81,14 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
           <div
             key={player.id}
             className="seat-wrapper"
-            style={{ left: `${positions[i].x}%`, top: `${positions[i].y}%` }}
+            style={{ left: `${seatCoords[i].x}%`, top: `${seatCoords[i].y}%` }}
           >
             <PlayerSeat
               player={player}
               isCurrentTurn={i === state.currentPlayerIndex && state.phase !== 'showdown' && state.phase !== 'waiting'}
               isSelf={player.id === state.myPlayerId}
               lastAction={state.roundActions[player.id]}
+              headsUp={headsUp}
             />
           </div>
         ))}
@@ -89,7 +100,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
         key={`${state.handNumber}-${state.phase}-${state.currentPlayerIndex}-${state.currentBet}`}
         state={state}
       />
-      {settings.showOdds && <OddsPanel state={state} />}
+      {settings.showOdds && <OddsPanel state={state} onOpenPositionGuide={setGuideOpen} />}
 
       {/* Phase indicator */}
       <div className="phase-indicator">
@@ -111,8 +122,22 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange }: P
       {/* Hand history panel */}
       <HandHistoryPanel history={handHistory} />
 
-      {/* Hand rankings reference */}
-      <HandRankingsGuide />
+      {/* Reference guides */}
+      <div className="guide-buttons">
+        <button className="rankings-btn" onClick={() => setGuideOpen(mySection ?? 'BTN')}>
+          Position Guide
+        </button>
+        <HandRankingsGuide />
+      </div>
+      {guideOpen && (
+        <PositionGuide
+          selected={guideOpen}
+          onSelect={setGuideOpen}
+          onClose={() => setGuideOpen(null)}
+          mySection={mySection}
+          myHand={myHand}
+        />
+      )}
     </div>
   );
 }

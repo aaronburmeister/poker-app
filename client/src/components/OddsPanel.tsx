@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
-import type { Card, GameState, PlayerState, Rank, Suit } from '@poker/shared';
-import { getBestHand, compareHands, HandRank } from '@poker/shared';
+import type { Card, GameState, PlayerState, Position, Rank, Suit } from '@poker/shared';
+import {
+  getBestHand, compareHands, HandRank, handKey, openingRangeFor, POSITION_NAMES, REFERENCE_RANGES,
+  rangeFraction, type ReferenceRange,
+} from '@poker/shared';
+import { GUIDE_BY_ID, guideFor, type GuideId } from '../learning/positionGuide';
+import { preflopPositionAdvice } from '../learning/positionAdvice';
 
 // ── Deck ─────────────────────────────────────────────────────────────────────
 
@@ -406,13 +411,19 @@ function calcRaiseSuggestion(
   currentBet: number,
   equityPct: number,
   isMadeHand: boolean,
+  numLimpers: number,
 ): RaiseSuggestion {
   const cap = (n: number) => Math.min(Math.round(n), myBet + myChips);
 
   if (isPreflop) {
-    if (callAmount === 0) {
-      // Opening: 2.5–3× big blind
-      return { min: cap(2.5 * bigBlind), max: cap(3 * bigBlind), label: '2.5–3× big blind' };
+    if (currentBet <= bigBlind) {
+      // Opening (nobody has raised yet): 2.5–3× big blind, plus 1 BB for each limper
+      const extra = numLimpers * bigBlind;
+      return {
+        min: cap(2.5 * bigBlind + extra),
+        max: cap(3 * bigBlind + extra),
+        label: numLimpers > 0 ? '2.5–3× big blind, +1 BB per limper' : '2.5–3× big blind',
+      };
     } else {
       // Facing a raise: 3-bet to ~3–4× the raise
       return { min: cap(3 * currentBet), max: cap(4 * currentBet), label: '3–4× the raise' };
@@ -440,6 +451,17 @@ function calcRaiseSuggestion(
   return { min: raiseTo, max: potSizedRaiseTo, label: '2.5× bet to pot-sized raise' };
 }
 
+/** What the recommendation needs to know about the seat and the action so far */
+interface PositionContext {
+  position: Position | null;
+  headsUp: boolean;
+  handKey: string;
+  /** Players who called the big blind without raising */
+  numLimpers: number;
+  /** Facing one raise of at most 3 BB, with no callers yet */
+  facingSingleSmallRaise: boolean;
+}
+
 function getRecommendation(
   equityPct: number,
   potOddsPct: number,
@@ -461,6 +483,7 @@ function getRecommendation(
   isPair: boolean,
   pairRank: number,
   hiCard: number,
+  ctx: PositionContext,
 ): Recommendation {
   const facingBet = callAmount > 0;
   const edge = equityPct - potOddsPct;
@@ -472,11 +495,32 @@ function getRecommendation(
       reason,
       raiseSuggestion: calcRaiseSuggestion(
         currentPot, callAmount, myBet, bigBlind, minRaise, myChips, isPreflop, currentBet, equityPct, isMadeHand,
+        ctx.numLimpers,
       ),
     };
   }
 
   if (isPreflop) {
+    // ── Spots a reference chart covers (raise first in, big blind defence) ──
+    if (ctx.position) {
+      const advice = preflopPositionAdvice({
+        position: ctx.position,
+        headsUp: ctx.headsUp,
+        handKey: ctx.handKey,
+        facingBet,
+        betLevel,
+        numLimpers: ctx.numLimpers,
+        facingSingleSmallRaise: ctx.facingSingleSmallRaise,
+        isPremium: preflopTier === 'Premium',
+        potOddsPct,
+      });
+      if (advice) {
+        return advice.action === 'RAISE'
+          ? withRaise('RAISE', advice.reason)
+          : { action: advice.action, reason: advice.reason };
+      }
+    }
+
     if (!facingBet) {
       if (preflopTier === 'Premium' || preflopTier === 'Strong')
         return withRaise('BET', 'Strong starting hand — build the pot.');
@@ -594,30 +638,14 @@ const ACTION_COLOR: Record<Recommendation['action'], string> = {
 
 interface Props {
   state: GameState;
+  /** Open the Position Guide at a section */
+  onOpenPositionGuide?: (id: GuideId) => void;
 }
 
 function fmtChips(n: number) { return n.toLocaleString(); }
 function pct(n: number) { return `${Math.round(n)}%`; }
 
-/**
- * Seat name for the Odds Assistant. Blinds and button come from the server's flags
- * (heads-up, the button is also the small blind); other seats are named by how many
- * players act after them before the button.
- */
-function positionName(state: GameState, me: PlayerState): string {
-  if (me.isDealer) return 'button';
-  if (me.isSmallBlind) return 'small blind';
-  if (me.isBigBlind) return 'big blind';
-  const n = state.players.length;
-  const myIndex = state.players.findIndex(p => p.id === me.id);
-  const seatsFromButton = (myIndex - state.dealerIndex + n) % n; // UTG = 3
-  const nonBlindSeats = n - 3;                                    // UTG .. cutoff
-  const seat = seatsFromButton - 3;                               // 0 = UTG
-  if (seat === nonBlindSeats - 1) return 'cutoff';
-  return seat < Math.ceil((nonBlindSeats - 1) / 2) ? 'early position' : 'middle position';
-}
-
-export function OddsPanel({ state }: Props) {
+export function OddsPanel({ state, onOpenPositionGuide }: Props) {
   if (!state.isMyTurn) return null;
 
   const me = state.players.find(p => p.id === state.myPlayerId);
@@ -626,11 +654,16 @@ export function OddsPanel({ state }: Props) {
   const myCards = me.cards.filter((c): c is Card => c !== null);
   if (myCards.length < 2) return null;
 
-  return <OddsPanelBody state={state} me={me} myCards={myCards} />;
+  return <OddsPanelBody state={state} me={me} myCards={myCards} onOpenPositionGuide={onOpenPositionGuide} />;
 }
 
 // Hooks live here, below the early returns above, so they run on every render of this component
-function OddsPanelBody({ state, me, myCards }: { state: GameState; me: PlayerState; myCards: Card[] }) {
+function OddsPanelBody({ state, me, myCards, onOpenPositionGuide }: {
+  state: GameState;
+  me: PlayerState;
+  myCards: Card[];
+  onOpenPositionGuide?: (id: GuideId) => void;
+}) {
   const community = state.communityCards;
   const callAmount = Math.max(0, state.currentBet - me.bet);
   const currentPot = state.pots.reduce((s, p) => s + p.amount, 0);
@@ -649,6 +682,24 @@ function OddsPanelBody({ state, me, myCards }: { state: GameState; me: PlayerSta
   // 0 = posted blinds/limp, 1 = open raise, 2 = 3-bet, 3 = 4-bet, 4 = 5-bet+
   const betLevelRatio = state.currentBet / state.bigBlindAmount;
   const betLevel = betLevelRatio <= 1.5 ? 0 : betLevelRatio < 8 ? 1 : betLevelRatio < 22 ? 2 : betLevelRatio < 55 ? 3 : 4;
+
+  // ── Position and the action so far ──────────────────────────────────────
+  const headsUp = state.players.length === 2;
+  const position = me.position ?? null;
+  const guide = position ? GUIDE_BY_ID[guideFor(position, headsUp)] : null;
+  const myHandKey = handKey(myCards);
+  // Callers of the big blind (including a completing small blind) while nobody has raised
+  const numLimpers = isPreflop && state.currentBet === state.bigBlindAmount
+    ? state.players.filter(p =>
+        p.id !== me.id && !p.isBigBlind && p.status !== 'folded' && p.bet >= state.bigBlindAmount,
+      ).length
+    : 0;
+  const opponentsInForFullBet = state.players.filter(p =>
+    p.id !== me.id && p.status !== 'folded' && p.bet > 0 && p.bet === state.currentBet,
+  ).length;
+  const facingSingleSmallRaise = state.currentBet > state.bigBlindAmount
+    && state.currentBet <= 3 * state.bigBlindAmount
+    && opponentsInForFullBet === 1;
 
   // Total chips committed + behind, expressed in big blinds
   const effectiveStackBBs = Math.round((me.chips + me.bet) / state.bigBlindAmount);
@@ -795,20 +846,61 @@ function OddsPanelBody({ state, me, myCards }: { state: GameState; me: PlayerSta
     preflopStrength?.isPair ?? false,
     preflopStrength?.pairRank ?? 0,
     preflopStrength?.hiCard ?? 0,
+    { position, headsUp, handKey: myHandKey, numLimpers, facingSingleSmallRaise },
   );
+
+  // Which reference chart applies right now, if any
+  let chartCheck: { label: string; range: ReferenceRange } | null = null;
+  if (isPreflop && position) {
+    const opening = openingRangeFor(position, headsUp);
+    if (opening && callAmount > 0 && betLevel === 0 && numLimpers === 0) {
+      chartCheck = { label: 'Open range', range: opening };
+    } else if (position === 'BB' && facingSingleSmallRaise) {
+      chartCheck = { label: 'Defend range', range: REFERENCE_RANGES.BB_DEFEND };
+    }
+  }
+  const inChart = chartCheck?.range.hands.has(myHandKey) ?? false;
 
   const phase = isPreflop ? 'preflop' : onRiver ? 'river' : cardsToRiver === 1 ? 'turn' : 'flop';
   const handContext = isPreflop ? (preflopStrength?.label ?? '') : (handName ?? '');
 
-  const position = positionName(state, me);
-
   const explainUrl = `https://www.google.com/search?q=${encodeURIComponent(
-    `poker strategy why ${recommendation.action.toLowerCase()} ${handContext} ${phase} ${position}`.trim()
+    `poker strategy why ${recommendation.action.toLowerCase()} ${handContext} ${phase} ${position ? POSITION_NAMES[position].toLowerCase() : ''}`.trim()
   )}`;
 
   return (
     <div className="odds-panel">
       <div className="odds-title">Odds Assistant</div>
+
+      {/* ── Position ── */}
+      {position && guide && (
+        <div className="odds-section">
+          <div className="odds-row">
+            <span className="odds-label">Position</span>
+            <span className="odds-value">
+              {POSITION_NAMES[position]} ({position}){headsUp && position === 'BTN' ? ', also the small blind' : ''}
+            </span>
+            {onOpenPositionGuide && (
+              <button className="odds-guide-link" onClick={() => onOpenPositionGuide(guide.id)}>
+                Guide
+              </button>
+            )}
+          </div>
+          <div className="odds-row">
+            <span className="odds-label" />
+            <span className="odds-muted odds-small">{guide.summary}</span>
+          </div>
+          {chartCheck && (
+            <div className="odds-row">
+              <span className="odds-label">{chartCheck.label}</span>
+              <span className="odds-value" style={{ color: inChart ? '#6ee7b7' : '#f87171' }}>
+                {inChart ? '✓' : '✗'} {myHandKey} is {inChart ? '' : 'not '}in range
+                <span className="odds-muted"> (~{Math.round(rangeFraction(chartCheck.range.hands) * 100)}% of hands)</span>
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── Preflop strength ── */}
       {preflopStrength && (

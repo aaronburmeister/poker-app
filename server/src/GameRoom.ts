@@ -164,6 +164,10 @@ export class GameRoom {
     this.assertInLobby('change bot personalities');
     const player = this.players.find(p => p.id === botId && p.isBot);
     if (!player) throw new Error('Bot not found');
+    if (player.personality !== personality) {
+      // Its old numbers describe a different player now
+      this.stats.delete(botId);
+    }
     player.personality = personality;
     this.changed();
   }
@@ -246,7 +250,8 @@ export class GameRoom {
     this.currentBlindLevelIndex = 0;
     this.eliminationOrder = [];
     this.gameOver = null;
-    this.stats.clear();
+    // Stats carry over: a rematch is the same session, and bigger samples give better reads.
+    // Hand numbers restart, though, so the tally marker does too.
     this.statsTalliedHand = 0;
     this.changed();
   }

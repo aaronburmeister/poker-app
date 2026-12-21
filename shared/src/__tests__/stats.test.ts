@@ -162,6 +162,16 @@ describe('readStyle', () => {
     expect(readStyle({ ...station, postflopAggressive: 4, postflopCalls: 1 })).toBe('calling_station');
   });
 
+  it('hyper-aggression after the flop plus a little looseness reads as a maniac', () => {
+    // Mostly short-handed (a solid player would play ~50%): 60% isn't "loose" on its own,
+    // but betting or raising every time after the flop is a maniac's game
+    const shortHanded = { ...EMPTY_STATS, hands: 20, vpipBaseline: 10, vpip: 12, pfr: 7 };
+    expect(readStyle({ ...shortHanded, postflopAggressive: 3, postflopCalls: 1 })).toBe('tag');
+    expect(readStyle({ ...shortHanded, postflopAggressive: 14, postflopCalls: 0 })).toBe('maniac');
+    // A tight player who bets everything is still a TAG
+    expect(readStyle({ ...shortHanded, vpip: 9, postflopAggressive: 14, postflopCalls: 0 })).toBe('tag');
+  });
+
   it('judges looseness against the table size', () => {
     // 55% VPIP is loose 6-handed but normal heads-up (a solid player plays ~60%)
     expect(readStyle(sixMax(55, 40))).toBe('maniac');

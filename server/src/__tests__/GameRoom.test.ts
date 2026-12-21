@@ -185,7 +185,7 @@ describe('GameRoom — preferences', () => {
 });
 
 describe('GameRoom — player stats', () => {
-  it('counts each finished hand once, for every player, and resets on rematch', () => {
+  it('counts each finished hand once, for every player, and keeps them through a rematch', () => {
     const { room, hostId, guestId } = twoHumans();
     room.startGame(hostId);
     expect(room.getStateForPlayer(hostId).playerStats).toEqual({});
@@ -211,8 +211,41 @@ describe('GameRoom — player stats', () => {
         try { room.handleAction(id, { type: 'ALL_IN' }); } catch { room.handleAction(id, { type: 'CALL' }); }
       }
     }
-    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBeGreaterThan(2);
+    const finished = room.getStateForPlayer(hostId);
+    const handsPlayed = finished.playerStats![hostId].hands;
+    expect(handsPlayed).toBeGreaterThan(2);
+    // The game-over screen gets them too
+    expect(finished.phase).toBe('finished');
+
     room.rematch(hostId);
-    expect(room.getStateForPlayer(hostId).playerStats).toEqual({});
+    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBe(handsPlayed);
+    room.startGame(hostId);
+    room.handleAction(currentId(room), { type: 'FOLD' });
+    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBe(handsPlayed + 1);
+  });
+
+  it("changing a bot's personality resets that bot's stats only", () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'easy');
+    const botId = room.getStateForPlayer('x').players[1].id;
+    room.setBotPersonality(room.hostId, botId, 'nit');
+    room.startGame(room.hostId);
+
+    // Host shoves every hand; the bot acts on its timer
+    for (let step = 0; step < 2000 && room.getPhase() !== 'finished'; step++) {
+      if (currentId(room) === room.hostId && !['showdown', 'finished'].includes(room.getPhase())) {
+        try { room.handleAction(room.hostId, { type: 'ALL_IN' }); } catch { room.handleAction(room.hostId, { type: 'CALL' }); }
+      }
+      vi.advanceTimersByTime(500);
+    }
+    expect(room.getPhase()).toBe('finished');
+    room.rematch(room.hostId);
+
+    room.setBotPersonality(room.hostId, botId, 'nit'); // unchanged: kept
+    expect(room.getStateForPlayer('x').playerStats![botId].hands).toBeGreaterThan(0);
+    room.setBotPersonality(room.hostId, botId, 'maniac');
+    const stats = room.getStateForPlayer('x').playerStats!;
+    expect(stats[botId]).toBeUndefined();
+    expect(stats[room.hostId].hands).toBeGreaterThan(0);
   });
 });

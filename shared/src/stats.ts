@@ -172,6 +172,10 @@ export const STYLE_THRESHOLDS = {
   aggressiveAf: 2,
   /** …once they've bet, raised or called after the flop at least this often */
   minPostflopActions: 10,
+  /** Betting and raising this many times per call after the flop is hyper-aggressive… */
+  maniacAf: 4,
+  /** …which reads as a maniac once VPIP is even this far above a solid player's */
+  maniacAfLooseFactor: 1.1,
 };
 
 /**
@@ -180,7 +184,8 @@ export const STYLE_THRESHOLDS = {
  *
  * Tight or loose compares VPIP with what a solid player would play at the same table
  * sizes. Aggressive means raising most of the hands they play before the flop, or
- * betting and raising at least twice as often as calling after it.
+ * betting and raising at least twice as often as calling after it. A maniac is very
+ * loose and aggressive — or hyper-aggressive after the flop and at least a little loose.
  */
 export function readStyle(s: PlayerStats): BotPersonalityId | null {
   if (s.hands < MIN_HANDS_FOR_READ || s.vpipBaseline <= 0) return null;
@@ -194,8 +199,11 @@ export function readStyle(s: PlayerStats): BotPersonalityId | null {
     || (postflopActions >= t.minPostflopActions && af >= t.aggressiveAf);
   const loose = vpip >= typical * t.looseFactor;
   const maniacVpip = Math.min(t.maniacVpipCap, typical * t.maniacFactor);
+  const hyperAggressive = postflopActions >= t.minPostflopActions && af >= t.maniacAf;
 
   if (loose && aggressive && vpip >= maniacVpip) return 'maniac';
+  // Bets or raises nearly every time after the flop while playing more hands than a solid player
+  if (hyperAggressive && vpip >= typical * t.maniacAfLooseFactor) return 'maniac';
   if (loose) return aggressive ? 'lag' : 'calling_station';
   return aggressive ? 'tag' : 'nit';
 }

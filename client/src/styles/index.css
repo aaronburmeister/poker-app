@@ -307,6 +307,12 @@ body {
 }
 
 .standing-name { font-weight: 600; }
+.standing-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.standing-stats { font-size: 0.75rem; line-height: 1.45; color: #cbd5e1; }
+.standing { align-items: flex-start; }
+.standing-place { padding-top: 1px; }
+.game-over { max-width: 600px; }
+.stats-explain-btn { align-self: flex-start; }
 
 .standing--winner .standing-place,
 .standing--winner .standing-name { color: var(--chip-gold); }

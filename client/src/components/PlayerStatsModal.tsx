@@ -1,4 +1,4 @@
-import type { GameState } from '@poker/shared';
+import type { GamePhase, GameState } from '@poker/shared';
 import { baselineVpip, EMPTY_STATS, MIN_HANDS_FOR_READ, PERSONALITIES, readStyle, statLine } from '@poker/shared';
 import {
   fmtAf, fmtPct, STAT_DEFINITIONS, STATS_INTRO, STYLE_COLOR, STYLE_GUIDE,
@@ -9,8 +9,13 @@ interface Props {
   onClose: () => void;
 }
 
+const IN_HAND: GamePhase[] = ['preflop', 'flop', 'turn', 'river', 'showdown'];
+
 export function PlayerStatsModal({ state, onClose }: Props) {
-  const typicalNow = Math.round(baselineVpip(state.players.filter(p => p.status !== 'sitting-out').length) * 100);
+  // During a game, quote the benchmark for the current table size
+  const inHand = IN_HAND.includes(state.phase);
+  const dealtIn = state.players.filter(p => p.position).length;
+  const typicalNow = inHand && dealtIn >= 2 ? Math.round(baselineVpip(dealtIn) * 100) : null;
 
   return (
     <div className="rankings-overlay" onClick={onClose}>
@@ -60,8 +65,10 @@ export function PlayerStatsModal({ state, onClose }: Props) {
           </tbody>
         </table>
         <p className="stats-muted stats-note">
-          At this table size, a solid player's VPIP is about {typicalNow}%. Bot labels describe how a bot
-          is meant to play; if the numbers say otherwise, trust the numbers.
+          {typicalNow !== null
+            ? `At this table size, a solid player's VPIP is about ${typicalNow}%. `
+            : 'A solid player\'s VPIP is about 20–25% at 6 players, and higher at shorter tables. '}
+          Bot labels describe how a bot is meant to play; if the numbers say otherwise, trust the numbers.
         </p>
 
         <div className="stats-section-title">What the numbers mean</div>

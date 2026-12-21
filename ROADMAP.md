@@ -74,13 +74,32 @@ The guide text lives in `client/src/learning/positionGuide.ts`. The charts are i
 
 ## Phase 3 — Smarter Odds Assistant
 
+Includes feedback from a Gemini review (December 2026), mostly about the implied-odds maths.
+
+### Advice
 - [ ] **Monte Carlo equity** in a Web Worker, against random hands or a range estimated from the action. It replaces both the fixed made-hand equity table and the rule-of-2/4 estimate for draws. The panel already enumerates every runout for the hand distribution, so the building blocks are there.
 - [ ] **Count raises from the action log** instead of guessing from `currentBet / BB`. A standard 3-bet (about 7.5 BB) is classified as an open raise today, so the 3-bet advice almost never triggers.
 - [ ] **Isolate limpers.** Pots where everyone folded to you now use the position charts (Phase 2). After one or more limps, "Strong" hands are still told to call. Raise to isolate instead (the sizing already adds 1 BB per limper).
-- [ ] **Base implied odds and stack depth on the effective stack.** "Up to X more at stake" currently adds up every opponent's whole stack, even though you can never win more than your own stack from each of them.
+- [ ] **Real implied-odds maths.** Today the panel only says "Up to X more at stake if you hit", and X adds up every opponent's whole stack, even though you can never win more than your own stack from each of them.
+  - **The standard calculation:** when your equity *e* is short of the price, you need to win roughly *W* ≥ call ÷ *e* − (pot + call) more on later streets when you hit, for the call to pay.
+  - **Shown in the panel:** e.g. "To make this call worthwhile you need to win about 340 more when you hit; the effective stack behind is 900."
+  - **Effective stacks:** cap the opponents' chips (and the deep-stack logic) at the effective stack, the smaller of yours and theirs.
+  - **Reverse implied odds:** discount hands that hit but are often second best (weak kickers, low flushes).
 - [ ] **Stack-to-pot ratio (SPR)** and **board texture** (dry vs. wet, paired, monotone) in postflop advice.
 - [ ] **Clamp suggested bet sizes** to the legal minimum raise. Half-pot can be below it in small pots.
 - [ ] Replace the "Why?" Google search with built-in explanations that link to the Position Guide, glossary, and so on.
+
+### Action panel
+- [ ] **Name the action properly.**
+  - Preflop, calling just the big blind is a **limp**: the button should say "Limp 20", not "Call 20".
+  - From the small blind it's usually called **completing** ("Complete 10").
+  - The big blind with no raise keeps "Check".
+  - Hand history and the post-hand review should use the same words ("limps", "completes").
+- [ ] **Start the raise at the Odds Assistant's size.** When the assistant is on and recommends a bet or raise, preset the amount to its suggestion (the low end of the range, clamped to a legal raise) and mark the suggested range on the slider. With the assistant off, keep the minimum, or use a standard size: 2.5–3 BB to open, ⅔ pot after the flop. Still to decide.
+- [ ] **Faster sizing.**
+  - A **number field** next to the slider for typed amounts, clamped to min-raise…all-in.
+  - **Preset buttons** that jump in pot multiples. Preflop: 2.5×, 3×, 4× BB to open, or 3× the raise to re-raise. After the flop: ⅓, ½, ⅔, pot, all-in.
+  - The slider snaps to the same steps.
 
 ---
 
@@ -134,7 +153,7 @@ The card flip is in. Next:
 - [ ] **Hero seat at the bottom.** `seatPositions` currently puts *you* at the top of the oval, far from the action panel.
 - [ ] **Mobile layout**: the table, seats, and panels don't adapt to narrow screens yet.
 - [x] Keep Settings between sessions (localStorage) and add a close button to the modal.
-- [ ] Raise shortcuts (½ pot, ⅔ pot, pot) and keyboard shortcuts (F / C / R).
+- [ ] Keyboard shortcuts at the table (F / C / R), like the drills. (Raise presets moved to Phase 3, Action panel.)
 
 ---
 

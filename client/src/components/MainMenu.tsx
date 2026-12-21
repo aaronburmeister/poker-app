@@ -3,6 +3,7 @@ import type { BlindLevel, BotDifficulty, BotPersonalityId, GameState, RoomOption
 import { PERSONALITIES } from '@poker/shared';
 import { socket } from '../socket';
 import { saveSeat } from '../session';
+import { DrillMode } from './DrillMode';
 
 // ── Blind structure data ──────────────────────────────────────────────────────
 
@@ -59,7 +60,7 @@ const DEFAULT_OPTIONS: RoomOptions = {
   blindLevels: [{ small: 10, big: 20 }],
 };
 
-type Screen = 'home' | 'create' | 'join';
+type Screen = 'home' | 'create' | 'join' | 'drills';
 
 export function MainMenu({ gameState, onLeave }: Props) {
   const [screen, setScreen] = useState<Screen>('home');
@@ -252,6 +253,11 @@ export function MainMenu({ gameState, onLeave }: Props) {
     );
   }
 
+  // ── Practice drills (no table needed) ─────────────────────────────────────
+  if (screen === 'drills') {
+    return <DrillMode onExit={() => setScreen('home')} />;
+  }
+
   // ── Home screen ───────────────────────────────────────────────────────────
   if (screen === 'home') {
     return (
@@ -264,6 +270,9 @@ export function MainMenu({ gameState, onLeave }: Props) {
           </button>
           <button className="btn btn-secondary btn-large" onClick={() => setScreen('join')}>
             Join Game
+          </button>
+          <button className="btn btn-ghost btn-large" onClick={() => setScreen('drills')}>
+            Practice Drills
           </button>
         </div>
       </div>

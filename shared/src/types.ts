@@ -59,6 +59,8 @@ export interface LastAction {
 
 export interface HandLogEntry {
   street: GamePhase;
+  /** Absent for street markers */
+  playerId?: string;
   playerName: string;
   actionText: string;
   amount?: number;

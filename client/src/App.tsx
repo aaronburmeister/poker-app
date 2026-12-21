@@ -7,6 +7,7 @@ import { GameOver } from './components/GameOver';
 import type { CompletedHand } from './components/HandHistoryPanel';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { clearSeat, loadSeat } from './session';
+import { captureDecision, reviewDecisions, type DecisionSnapshot } from './learning/handReview';
 
 export default function App() {
   const [gameState, setGameState] = useState<GameState | null>(null);
@@ -14,6 +15,8 @@ export default function App() {
   const [handHistory, setHandHistory] = useState<CompletedHand[]>([]);
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const lastSavedHand = useRef<number>(0);
+  /** Advice snapshots for your decisions this hand, keyed by hand number and log position */
+  const decisions = useRef(new Map<string, DecisionSnapshot>());
 
   useEffect(() => { saveSettings(settings); }, [settings]);
 
@@ -36,8 +39,13 @@ export default function App() {
       if (state.phase === 'waiting') {
         // Lobby (new game or rematch): hand numbers start over
         lastSavedHand.current = 0;
+        decisions.current.clear();
         setHandHistory(prev => (prev.length ? [] : prev));
       }
+      // Record what the Odds Assistant would advise each time it's our turn
+      const snapshot = captureDecision(state);
+      if (snapshot) decisions.current.set(`${snapshot.handNumber}:${snapshot.logIndex}`, snapshot);
+
       // Capture completed hand at showdown, before state is overwritten
       if (
         state.phase === 'showdown' &&
@@ -45,6 +53,10 @@ export default function App() {
         state.handNumber > lastSavedHand.current
       ) {
         lastSavedHand.current = state.handNumber;
+        const me = state.players.find(p => p.id === state.myPlayerId);
+        const myCards = me?.cards.filter((c): c is NonNullable<typeof c> => c !== null) ?? [];
+        const mySnapshots = [...decisions.current.values()].filter(d => d.handNumber === state.handNumber);
+        decisions.current.clear();
         setHandHistory(prev => [
           {
             handNumber: state.handNumber,
@@ -53,6 +65,9 @@ export default function App() {
             communityCards: state.communityCards,
             showdownHands: state.showdownHands,
             eliminatedPlayers: state.eliminatedThisHand ?? [],
+            myCards: myCards.length === 2 ? myCards : undefined,
+            myPosition: me?.position,
+            review: reviewDecisions(mySnapshots, state.handLog, state.myPlayerId),
           },
           ...prev,
         ]);

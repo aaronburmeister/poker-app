@@ -55,7 +55,7 @@ The guide text lives in `client/src/learning/positionGuide.ts`. The charts are i
 
 ### More learning features
 - [x] **Preflop range charts**: a 13×13 grid for each position that highlights where your current hand falls (in the Position Guide). Possible next step: charts for facing a raise (3-bet or fold, by position).
-- [ ] **Post-hand review**: in the hand history, show what the Odds Assistant would have recommended at each decision next to what you actually did. Record your own hole cards in the history even when you fold (they're missing today).
+- [x] **Post-hand review**: each hand in History records your hole cards and seat (even when you fold) and lists your decisions. Each one shows the board, what you did, the Odds Assistant's advice and reasoning, whether they match, and whether a bet was sized inside the suggestion. Works with the Odds Assistant panel on or off, and is included in Copy.
 - [ ] **Opponent stats (HUD)**: VPIP, PFR, and aggression for each bot over the session. You learn to *spot* a Nit or a Maniac from their numbers instead of reading the label.
 - [ ] **Drill mode**: show a spot (cards, position, action so far) and ask for fold/call/raise, then explain the answer. No full hand needed.
 - [ ] **Session summary**: hands played, win rate, biggest pot, and which recommendations you followed or ignored.
@@ -132,7 +132,7 @@ The card flip is in. Next:
 - [ ] **Seedable RNG** in `GameEngine`. The deck is already injectable (`createDeck`) and tests can stack it. A seed would add "replay this hand" and drills. Use `crypto` randomness for real games.
 - [ ] **One engine per game, not per hand.** `GameRoom` still rebuilds `GameEngine` every hand, copying stacks and the button across via `getChipCounts()` / `getDealerId()`. Letting the engine own stacks, the button, and the hand count would remove that hand-off.
 - [x] **The room owns its timers.** Bot turns, auto-play for disconnected players, and the next-hand pause all live in `GameRoom`, which reports changes through `onStateChange` and can `destroy()` itself.
-- [ ] **Shared poker-logic module.** `RANK_VALUE` is defined three times, and there are two separate preflop strength models (the bot's and the Odds Assistant's). Move the Odds Assistant's ~600 lines of pure logic out of the React component into `shared/src/advisor/`, so bots and the assistant share one model, and unit-test it.
+- [ ] **Shared poker-logic module.** The Odds Assistant's logic is now a pure module (`client/src/learning/advisor.ts`, `analyzeSpot()`), out of the React component. Next: move it to `shared/` so bots use the same model, merge the duplicate `RANK_VALUE` tables and the bot's separate preflop strength model, and unit-test the recommendations.
 - [x] **Validation** for every client → server message (hand-written parsers in `server/src/validation.ts`; consider zod in `shared/` if the protocol grows).
 - [ ] **ESLint** with `eslint-plugin-react-hooks`, plus **CI** (GitHub Actions) running tests and typechecks on every PR.
 - [ ] Small duplicates: `fmtChips` in four files, `SUIT_SYMBOL` in two.

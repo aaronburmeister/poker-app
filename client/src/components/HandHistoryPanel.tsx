@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import type { Card, GamePhase, HandLogEntry, ShowdownHandInfo, WinnerInfo } from '@poker/shared';
+import type { Card, GamePhase, HandLogEntry, Position, ShowdownHandInfo, WinnerInfo } from '@poker/shared';
+import type { ReviewedDecision } from '../learning/handReview';
+import { POSITION_NAMES } from '@poker/shared';
 
 export interface CompletedHand {
   handNumber: number;
@@ -8,6 +10,11 @@ export interface CompletedHand {
   communityCards: Card[];
   showdownHands?: Record<string, ShowdownHandInfo>;
   eliminatedPlayers: string[];
+  /** Your hole cards, if you were dealt in (kept even when you fold) */
+  myCards?: Card[];
+  myPosition?: Position;
+  /** The Odds Assistant's advice at each of your decisions, next to what you did */
+  review?: ReviewedDecision[];
 }
 
 interface Props {
@@ -45,8 +52,24 @@ function streetCardsText(street: GamePhase, communityCards: Card[]): string {
   return ` [${communityCards.slice(0, count).map(cardStr).join(',')}]`;
 }
 
+function adviceText(d: ReviewedDecision): string {
+  const s = d.advice.raiseSuggestion;
+  const size = s ? ` ${s.min === s.max ? fmtChips(s.min) : `${fmtChips(s.min)}–${fmtChips(s.max)}`}` : '';
+  return `${d.advice.action}${size}`;
+}
+
+function verdictMark(d: ReviewedDecision): string {
+  return d.verdict === 'matched' ? '✓' : d.verdict === 'differed' ? '≠' : '?';
+}
+
+function positionText(hand: CompletedHand): string {
+  return hand.myPosition ? ` · ${POSITION_NAMES[hand.myPosition]} (${hand.myPosition})` : '';
+}
+
 function handToPlainText(hand: CompletedHand): string {
-  const lines: string[] = [`Hand #${hand.handNumber}`, ''];
+  const lines: string[] = [`Hand #${hand.handNumber}`];
+  if (hand.myCards) lines.push(`Your hand: ${hand.myCards.map(cardStr).join(' ')}${positionText(hand)}`);
+  lines.push('');
 
   let currentStreet: GamePhase | null = null;
   for (const entry of hand.log) {
@@ -82,6 +105,13 @@ function handToPlainText(hand: CompletedHand): string {
     }
   }
 
+  if (hand.review && hand.review.length > 0) {
+    lines.push('', 'Your decisions (Odds Assistant advice vs what you did)');
+    for (const d of hand.review) {
+      lines.push(`  ${verdictMark(d)} ${streetLabel(d.street)}: advice ${adviceText(d)}; you: ${d.actual?.text ?? 'unknown'}`);
+    }
+  }
+
   return lines.join('\n');
 }
 
@@ -102,6 +132,54 @@ function StreetLabel({ street, communityCards }: { street: GamePhase; communityC
           {']'}
         </span>
       )}
+    </div>
+  );
+}
+
+function CardsInline({ cards, className }: { cards: Card[]; className?: string }) {
+  return (
+    <span className={className}>
+      {cards.map((card, i) => (
+        <span key={i} className="hh-card" style={{ color: SUIT_COLOR[card.suit] }}>
+          {cardStr(card)}{i < cards.length - 1 ? ' ' : ''}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const ADVICE_COLOR: Record<string, string> = {
+  FOLD: '#f87171', CALL: '#93c5fd', RAISE: '#6ee7b7', CHECK: '#c4b5fd', BET: '#6ee7b7',
+};
+
+function HandReview({ review }: { review: ReviewedDecision[] }) {
+  const matched = review.filter(d => d.verdict === 'matched').length;
+  return (
+    <div className="hh-result hh-review">
+      <div className="hh-street-label">
+        Your decisions
+        <span className="hh-review-score"> · {matched} of {review.length} match the Odds Assistant</span>
+      </div>
+      {review.map((d, i) => (
+        <div key={i} className={`hh-review-item hh-review-item--${d.verdict}`}>
+          <div className="hh-review-head">
+            <span className="hh-review-mark" aria-label={d.verdict}>{verdictMark(d)}</span>
+            <span className="hh-review-street">{streetLabel(d.street)}</span>
+            {d.board.length > 0 && <CardsInline cards={d.board} className="hh-review-board" />}
+          </div>
+          <div className="hh-review-line">
+            <span className="hh-review-label">You</span>
+            {d.actual?.text ?? 'Unknown'}
+            {d.callAmount > 0 && <span className="hh-hand-desc"> (facing {fmtChips(d.callAmount)} into {fmtChips(d.pot)})</span>}
+          </div>
+          <div className="hh-review-line">
+            <span className="hh-review-label">Advice</span>
+            <strong style={{ color: ADVICE_COLOR[d.advice.action] }}>{adviceText(d)}</strong>
+          </div>
+          <div className="hh-review-reason">{d.advice.reason}</div>
+          {d.sizingNote && <div className="hh-review-reason">{d.sizingNote}</div>}
+        </div>
+      ))}
     </div>
   );
 }
@@ -128,6 +206,7 @@ function HandEntry({ hand }: { hand: CompletedHand }) {
       <div className="hh-hand-header" onClick={() => setExpanded(e => !e)}>
         <span className="hh-chevron">{expanded ? '▾' : '▸'}</span>
         <span className="hh-hand-title">Hand #{hand.handNumber}</span>
+        {hand.myCards && <CardsInline cards={hand.myCards} className="hh-my-cards" />}
         <span className="hh-winner-summary">{winnerSummary}</span>
         <button
           className="btn btn-sm hh-copy-btn"
@@ -139,6 +218,11 @@ function HandEntry({ hand }: { hand: CompletedHand }) {
 
       {expanded && (
         <div className="hh-hand-body">
+          {hand.myCards && (
+            <div className="hh-your-hand">
+              Your hand: <CardsInline cards={hand.myCards} />{positionText(hand)}
+            </div>
+          )}
           {hand.log.map((entry, i) => {
             const showStreet = entry.street !== currentStreet;
             if (showStreet) currentStreet = entry.street;
@@ -183,6 +267,8 @@ function HandEntry({ hand }: { hand: CompletedHand }) {
               </div>
             ))}
           </div>
+
+          {hand.review && hand.review.length > 0 && <HandReview review={hand.review} />}
 
           {hand.eliminatedPlayers.length > 0 && (
             <div className="hh-result">

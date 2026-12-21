@@ -1215,3 +1215,42 @@ body {
 @media (max-width: 640px) {
   .range-cell { width: 22px; height: 20px; font-size: 0.48rem; }
 }
+
+/* ── Hand review (in hand history) ───────────────────────────────────────── */
+.hh-my-cards { flex-shrink: 0; font-size: 0.78rem; }
+.hh-your-hand { color: var(--ui-muted); margin-top: 4px; }
+
+.hh-review { gap: 8px; }
+.hh-review-score { font-weight: 400; letter-spacing: 0; }
+
+.hh-review-item {
+  border-left: 3px solid #374151;
+  padding: 4px 0 4px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hh-review-item--matched  { border-left-color: #22c55e; }
+.hh-review-item--differed { border-left-color: #f59e0b; }
+
+.hh-review-head { display: flex; align-items: baseline; gap: 8px; }
+.hh-review-mark { font-weight: 800; width: 12px; }
+.hh-review-item--matched .hh-review-mark  { color: #22c55e; }
+.hh-review-item--differed .hh-review-mark { color: #f59e0b; }
+.hh-review-street { font-weight: 700; }
+.hh-review-board { font-size: 0.75rem; }
+
+.hh-review-line { color: #cbd5e1; }
+.hh-review-label {
+  display: inline-block;
+  width: 48px;
+  color: var(--ui-muted);
+  font-size: 0.72rem;
+}
+
+.hh-review-reason {
+  color: var(--ui-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  padding-left: 48px;
+}

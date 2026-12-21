@@ -41,7 +41,7 @@ All bugs from the December 2026 code review are fixed. Each one has a regression
 
 ---
 
-## Phase 2 — Learn: positional play
+## Phase 2 — Learn: positional play ✅
 
 ### Position guide ✅
 Explains how your play should change depending on where you sit.
@@ -57,7 +57,12 @@ The guide text lives in `client/src/learning/positionGuide.ts`. The charts are i
 - [x] **Preflop range charts**: a 13×13 grid for each position that highlights where your current hand falls (in the Position Guide). Possible next step: charts for facing a raise (3-bet or fold, by position).
 - [x] **Post-hand review**: each hand in History records your hole cards and seat (even when you fold) and lists your decisions. Each one shows the board, what you did, the Odds Assistant's advice and reasoning, whether they match, and whether a bet was sized inside the suggestion. Works with the Odds Assistant panel on or off, and is included in Copy.
 - [x] **Opponent stats (HUD)**: the server tallies VPIP, PFR, AF and WTSD for every player over the session (`shared/src/stats.ts`). Each seat shows VPIP/PFR and the hand count. During play there are no style labels: reading players is the learner's job. The app's read (Nit, TAG, LAG, Calling Station, Maniac, after 15 hands) appears on the game-over screen. Looseness is judged against the table size, since everyone plays more hands short-handed. The **Player Stats** window explains each number and how to spot and play each style. Can be turned off in Settings. Stats carry over through rematches (a bot's reset if its personality changes). The game-over screen shows each player's numbers and read under their name, next to the bot's label.
-- [ ] **Drill mode**: show a spot (cards, position, action so far) and ask for fold/call/raise, then explain the answer. No full hand needed.
+- [x] **Drill mode** (**Practice Drills** on the home screen, no table needed):
+  - **Three drills**, each with a clear right answer: *Open or fold* (opening charts by seat), *Big blind defence* (defending chart against a 2.5 BB late-position raise), and *Pot odds* (a turn all-in against your draw: outs ÷ 46 versus the price, with spots within 3% skipped).
+  - **Hands near each chart's edge**, where the learning is, rather than obvious folds.
+  - **After each answer**: an explanation, plus the chart with your hand outlined for preflop drills.
+  - **Scoring**: accuracy and streaks for each drill, saved between visits. Keyboard: R / C / F to answer, Enter for the next drill (`client/src/learning/drills.ts`).
+  - **Next ideas**: post-flop bet sizing, 3-bet-or-fold by position, and drills built from your own hand history (spots where you differed from the advice).
 - [x] **Session summary**: on the game-over screen and in a **Session** window during play.
   - **Compliance score**: the share of your decisions that matched the Odds Assistant.
   - **Win rate**: big blinds per 100 hands, plus hands won, games won and biggest pot.

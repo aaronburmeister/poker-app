@@ -41,7 +41,7 @@ poker/
         │   ├── PositionGuide.tsx     # Position Guide modal
         │   ├── RangeChart.tsx        # 13×13 starting-hand chart
         │   └── SettingsModal.tsx     # Learning tools toggles
-        ├── learning/                 # Odds Assistant logic (advisor), position guide, hand review
+        ├── learning/                 # Odds Assistant logic (advisor), position guide, hand review, stats, session, drills
         ├── settings.ts               # Settings (saved in localStorage)
         ├── session.ts                # Seat credentials for reconnecting after a refresh
         └── socket.ts                 # Typed Socket.io client
@@ -87,7 +87,9 @@ Refreshing the page or briefly losing connection keeps your seat. If you're away
 
 ### Learning tools
 
-Open **Settings** (⚙) at the table:
+**Practice Drills** (home screen) needs no table: quick raise/call/fold decisions with explanations. There are three drills: open or fold by seat, big blind defence, and pot odds with a draw.
+
+At the table, open **Settings** (⚙):
 
 - **Odds Assistant** shows pot odds, outs, equity estimates and a recommended action on your turn.
 - **Position Guide** (bottom-right) explains how to play each seat, with an opening-range chart for each position. Every seat shows its position badge; hover it for a tip.

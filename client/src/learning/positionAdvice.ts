@@ -1,5 +1,5 @@
 import type { Position } from '@poker/shared';
-import { openingRangeFor, POSITION_NAMES, REFERENCE_RANGES, rangeFraction } from '@poker/shared';
+import { openingRangeFor, REFERENCE_RANGES, rangeFraction } from '@poker/shared';
 
 export interface PositionAdviceInput {
   position: Position;
@@ -35,18 +35,19 @@ const EARLY: Position[] = ['UTG', 'UTG+1', 'UTG+2'];
  */
 export function preflopPositionAdvice(input: PositionAdviceInput): PositionAdvice | null {
   const { position, headsUp, handKey, facingBet, betLevel, numLimpers } = input;
-  const seat = POSITION_NAMES[position].toLowerCase();
 
   // Folded to you: raise first in with the chart range, fold the rest
   if (facingBet && betLevel === 0 && numLimpers === 0) {
     const range = openingRangeFor(position, headsUp);
     if (!range) return null;
     const pctOfHands = Math.round(rangeFraction(range.hands) * 100);
+    // The chart's own name reads naturally: "the early position opening range"
+    const chartName = range.title.toLowerCase();
     if (range.hands.has(handKey)) {
       return {
         action: 'RAISE',
         chart: 'open',
-        reason: `Everyone has folded to you, and ${handKey} is in the ${seat} opening range (about ${pctOfHands}% of hands). ` +
+        reason: `Everyone has folded to you, and ${handKey} is in the ${chartName} (about ${pctOfHands}% of hands). ` +
           'Raise rather than limp: you can win the blinds right away, or take the initiative into the flop.',
       };
     }
@@ -58,7 +59,7 @@ export function preflopPositionAdvice(input: PositionAdviceInput): PositionAdvic
     return {
       action: 'FOLD',
       chart: 'open',
-      reason: `${handKey} is outside the ${seat} opening range (about ${pctOfHands}% of hands). ${why}`,
+      reason: `${handKey} is outside the ${chartName} (about ${pctOfHands}% of hands). ${why}`,
     };
   }
 

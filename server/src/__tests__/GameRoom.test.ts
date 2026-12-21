@@ -183,3 +183,69 @@ describe('GameRoom — preferences', () => {
     expect(Object.keys(hostView.showdownHands!)).toHaveLength(0);
   });
 });
+
+describe('GameRoom — player stats', () => {
+  it('counts each finished hand once, for every player, and keeps them through a rematch', () => {
+    const { room, hostId, guestId } = twoHumans();
+    room.startGame(hostId);
+    expect(room.getStateForPlayer(hostId).playerStats).toEqual({});
+
+    room.handleAction(currentId(room), { type: 'FOLD' });
+    const stats = room.getStateForPlayer(guestId).playerStats!;
+    expect(stats[hostId].hands).toBe(1);
+    expect(stats[guestId].hands).toBe(1);
+
+    // Further state changes during the showdown pause don't count the hand again
+    room.setPreferences(hostId, { revealAllHands: true });
+    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBe(1);
+
+    vi.advanceTimersByTime(DEFAULT_TIMING.nextHandDelayMs);
+    room.handleAction(currentId(room), { type: 'FOLD' });
+    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBe(2);
+
+    // Play to the end, then rematch
+    for (let hand = 0; hand < 100 && room.getPhase() !== 'finished'; hand++) {
+      vi.advanceTimersByTime(DEFAULT_TIMING.nextHandDelayMs);
+      while (!['showdown', 'finished'].includes(room.getPhase())) {
+        const id = currentId(room);
+        try { room.handleAction(id, { type: 'ALL_IN' }); } catch { room.handleAction(id, { type: 'CALL' }); }
+      }
+    }
+    const finished = room.getStateForPlayer(hostId);
+    const handsPlayed = finished.playerStats![hostId].hands;
+    expect(handsPlayed).toBeGreaterThan(2);
+    // The game-over screen gets them too
+    expect(finished.phase).toBe('finished');
+
+    room.rematch(hostId);
+    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBe(handsPlayed);
+    room.startGame(hostId);
+    room.handleAction(currentId(room), { type: 'FOLD' });
+    expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBe(handsPlayed + 1);
+  });
+
+  it("changing a bot's personality resets that bot's stats only", () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'easy');
+    const botId = room.getStateForPlayer('x').players[1].id;
+    room.setBotPersonality(room.hostId, botId, 'nit');
+    room.startGame(room.hostId);
+
+    // Host shoves every hand; the bot acts on its timer
+    for (let step = 0; step < 2000 && room.getPhase() !== 'finished'; step++) {
+      if (currentId(room) === room.hostId && !['showdown', 'finished'].includes(room.getPhase())) {
+        try { room.handleAction(room.hostId, { type: 'ALL_IN' }); } catch { room.handleAction(room.hostId, { type: 'CALL' }); }
+      }
+      vi.advanceTimersByTime(500);
+    }
+    expect(room.getPhase()).toBe('finished');
+    room.rematch(room.hostId);
+
+    room.setBotPersonality(room.hostId, botId, 'nit'); // unchanged: kept
+    expect(room.getStateForPlayer('x').playerStats![botId].hands).toBeGreaterThan(0);
+    room.setBotPersonality(room.hostId, botId, 'maniac');
+    const stats = room.getStateForPlayer('x').playerStats!;
+    expect(stats[botId]).toBeUndefined();
+    expect(stats[room.hostId].hands).toBeGreaterThan(0);
+  });
+});

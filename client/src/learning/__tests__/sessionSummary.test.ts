@@ -85,7 +85,7 @@ describe('summarize', () => {
     expect(sum.followedBbPerHand).toBeCloseTo(2);
     expect(sum.deviatedHands).toBe(4);
     expect(sum.deviatedBbPerHand).toBeNull(); // under 5 hands: too noisy to show
-    expect(sum.title.title).toBe('Street Smart'); // mid compliance, winning
+    expect(sum.title.title).toBe('Clever Girl'); // mid compliance, winning
   });
 
   it('titles every compliance and result combination', () => {

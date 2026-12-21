@@ -62,7 +62,7 @@ The guide text lives in `client/src/learning/positionGuide.ts`. The charts are i
   - **Compliance score**: the share of your decisions that matched the Odds Assistant.
   - **Win rate**: big blinds per 100 hands, plus hands won, games won and biggest pot.
   - **Coaching lines**: your results when you followed the advice versus when you didn't, and your most common difference (e.g. "calling when the advice was to fold").
-  - **A title** from compliance × results, on a 3×3 grid: *The Professor*, *Robbed by the River*, *Lucky Cowboy*, *Going Rogue*, and so on.
+  - **A title** from compliance × results, on a 3×3 grid: *The Professor*, *Robbed by the River*, *Clever Girl*, *Lucker Dog*, *Dubber*, and so on.
   - Lasts across rematches and refreshes (`client/src/learning/sessionSummary.ts`).
 
 ---

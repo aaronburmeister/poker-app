@@ -142,14 +142,14 @@ const TITLES: Record<ComplianceBand, Record<ResultBand, SessionTitle>> = {
     losing: { title: 'Robbed by the River', line: "You made the right calls and the cards didn't cooperate. That's variance: keep doing it." },
   },
   mid: {
-    winning: { title: 'Street Smart', line: "You know the rules and when to bend them, and it's working. Check the hand review to see which of your deviations paid." },
+    winning: { title: 'Clever Girl', line: "You know the rules and when to bend them, and it's working. Check the hand review to see which of your deviations paid." },
     even: { title: 'Selective Listener', line: 'Half textbook, half instinct. Review the hands where you went your own way.' },
     losing: { title: 'Creative Accountant', line: 'Your improvisations are costing you. See where you differ most, below.' },
   },
   low: {
-    winning: { title: 'Lucky Cowboy', line: "Yeehaw. You're winning while ignoring the odds. Enjoy it: luck runs out faster than math." },
+    winning: { title: 'Lucker Dog', line: "You're winning while ignoring the odds. Enjoy it: luck runs out faster than math." },
     even: { title: 'Chaos Theorist', line: 'Unpredictable, even to yourself. So far, the results are a coin flip.' },
-    losing: { title: 'Going Rogue', line: 'The Odds Assistant is waving its arms at you. Try following it for a while and see what happens.' },
+    losing: { title: 'Dubber', line: 'The Odds Assistant is waving its arms at you. Try following it for a while and see what happens.' },
   },
 };
 

@@ -24,9 +24,6 @@ interface Props {
 const SUIT_SYMBOL: Record<string, string> = {
   hearts: '♥', diamonds: '♦', clubs: '♣', spades: '♠',
 };
-const SUIT_COLOR: Record<string, string> = {
-  hearts: 'var(--red)', diamonds: 'var(--red)', clubs: '#fff', spades: '#fff',
-};
 
 // How many community cards are visible at the start of each street
 const STREET_CARD_COUNT: Partial<Record<GamePhase, number>> = {
@@ -125,7 +122,7 @@ function StreetLabel({ street, communityCards }: { street: GamePhase; communityC
         <span className="hh-street-cards">
           {' ['}
           {cards.map((card, i) => (
-            <span key={i} style={{ color: SUIT_COLOR[card.suit] }}>
+            <span key={i} className={`hh-suit-${card.suit}`}>
               {cardStr(card)}{i < cards.length - 1 ? ',' : ''}
             </span>
           ))}
@@ -140,7 +137,7 @@ function CardsInline({ cards, className }: { cards: Card[]; className?: string }
   return (
     <span className={className}>
       {cards.map((card, i) => (
-        <span key={i} className="hh-card" style={{ color: SUIT_COLOR[card.suit] }}>
+        <span key={i} className={`hh-card hh-suit-${card.suit}`}>
           {cardStr(card)}{i < cards.length - 1 ? ' ' : ''}
         </span>
       ))}
@@ -248,7 +245,7 @@ function HandEntry({ hand }: { hand: CompletedHand }) {
                   <span className="hh-player-name">{info.playerName}</span>
                   {': '}
                   {info.cards.map((card, j) => (
-                    <span key={j} className="hh-card" style={{ color: SUIT_COLOR[card.suit] }}>
+                    <span key={j} className={`hh-card hh-suit-${card.suit}`}>
                       {cardStr(card)}{' '}
                     </span>
                   ))}

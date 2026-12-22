@@ -15,6 +15,27 @@ export function SettingsModal({ settings, onChange, onClose }: Props) {
           <button className="rankings-close" onClick={onClose} aria-label="Close settings">✕</button>
         </div>
         <div className="settings-body">
+          <div className="settings-section-title">Cards</div>
+
+          <label className="settings-row">
+            <div className="settings-label">
+              <span className="settings-label-name">Four-color deck</span>
+              <span className="settings-label-desc">
+                Gives each suit its own color, so clubs and spades (or hearts and diamonds) can't be
+                mixed up: <span className="suit-sample hh-suit-spades">♠ spades</span>,{' '}
+                <span className="suit-sample hh-suit-hearts">♥ hearts</span>,{' '}
+                <span className="suit-sample hh-suit-diamonds">♦ diamonds</span>,{' '}
+                <span className="suit-sample hh-suit-clubs">♣ clubs</span>.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              className="settings-toggle"
+              checked={settings.fourColorDeck}
+              onChange={e => onChange({ ...settings, fourColorDeck: e.target.checked })}
+            />
+          </label>
+
           <div className="settings-section-title">Learning tools</div>
 
           <label className="settings-row">

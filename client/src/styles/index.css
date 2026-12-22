@@ -541,6 +541,25 @@ body {
 .card-red   { color: var(--red); }
 .card-black { color: var(--black); }
 
+/* Four-color deck (Settings): spades black, hearts red, diamonds blue,
+   clubs green. App puts .four-color on <html>. */
+:root {
+  --suit-diamonds: #1d4ed8;
+  --suit-clubs: #15803d;
+  /* Lighter versions for text on the dark panels */
+  --suit-diamonds-on-dark: #60a5fa;
+  --suit-clubs-on-dark: #4ade80;
+}
+.four-color .card-diamonds { color: var(--suit-diamonds); }
+.four-color .card-clubs    { color: var(--suit-clubs); }
+
+/* Suits written as text on dark panels (hand history, settings) */
+.hh-suit-hearts, .hh-suit-diamonds { color: var(--red); }
+.hh-suit-spades, .hh-suit-clubs    { color: #fff; }
+.four-color .hh-suit-diamonds { color: var(--suit-diamonds-on-dark); }
+.four-color .hh-suit-clubs    { color: var(--suit-clubs-on-dark); }
+.suit-sample { white-space: nowrap; font-weight: 600; }
+
 .card-corner {
   position: absolute;
   font-size: 0.75rem;

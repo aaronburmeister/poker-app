@@ -22,11 +22,16 @@ body {
   background: var(--ui-bg);
   color: var(--ui-text);
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
+/* dvh, not vh: on phones 100vh is the height with the address bar hidden,
+   which is taller than the screen while the bar shows. The page then
+   scrolls and the table sits off-centre with a gap above it. */
 .app {
   width: 100vw;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -316,6 +321,7 @@ body {
 .table-container {
   width: 100vw;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;

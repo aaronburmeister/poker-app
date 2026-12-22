@@ -22,7 +22,7 @@ poker/
 │       ├── HandEvaluator.ts  # Best 5-from-7 hand evaluation and comparison
 │       ├── GameEngine.ts     # Texas Hold'em state machine
 │       ├── BotPlayer.ts      # Bot AI entry point: one plan per hand, preflop/postflop dispatch
-│       ├── bot/              # Ranges, personality profiles, opponent reads, Monte Carlo equity
+│       ├── bot/              # Ranges, personality and skill profiles, opponent reads, equity, timing
 │       ├── GameRoom.ts       # Room lifecycle: lobby, bot/turn timers, reconnects, game over
 │       ├── RoomManager.ts    # Room registry, socket→seat index, empty-room cleanup
 │       ├── validation.ts     # Parses and validates every client→server message
@@ -80,7 +80,7 @@ npm run test:watch  # watch mode
 
 1. One player clicks **Create Game**, sets blinds and starting chips, and shares the 6-character room code.
 2. Other players click **Join Game** and enter the code.
-3. The host can add bots to fill empty seats.
+3. The host can add bots to fill empty seats, and set each bot's **difficulty** (Beginner, Intermediate, Expert: how well it plays) and **personality** (Nit, Calling Station, TAG, LAG, Maniac: what it likes to play), for example a Beginner TAG. Hover either menu for a description. Beginners give their hands away with their timing: quick when weak, slow before betting a strong hand.
 4. The host clicks **Start Game**.
 5. Play until one player has every chip; the host can then start a **Rematch**.
 

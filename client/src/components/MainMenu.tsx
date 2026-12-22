@@ -1,6 +1,6 @@
 import { useState, FormEvent } from 'react';
 import type { BlindLevel, BotDifficulty, BotPersonalityId, GameState, RoomOptions, SeatAck } from '@poker/shared';
-import { PERSONALITIES } from '@poker/shared';
+import { BOT_DIFFICULTIES, DEFAULT_BOT_DIFFICULTY, PERSONALITIES } from '@poker/shared';
 import { socket } from '../socket';
 import { saveSeat } from '../session';
 import { DrillMode } from './DrillMode';
@@ -152,6 +152,10 @@ export function MainMenu({ gameState, onLeave }: Props) {
     setRenamingBotId(null);
   }
 
+  function handleSetDifficulty(botId: string, difficulty: BotDifficulty) {
+    socket.emit('set_bot_difficulty', { botId, difficulty });
+  }
+
   function handleSetPersonality(botId: string, personality: BotPersonalityId) {
     socket.emit('set_bot_personality', { botId, personality });
   }
@@ -204,26 +208,43 @@ export function MainMenu({ gameState, onLeave }: Props) {
                   )}
                 </div>
 
-                {/* Personality row (bots only) */}
-                {p.isBot && p.personality && (
-                  <div className="lobby-player-personality">
-                    <select
-                      className="personality-select"
-                      value={p.personality}
-                      disabled={!isHost}
-                      onChange={e => handleSetPersonality(p.id, e.target.value as BotPersonalityId)}
-                    >
-                      {PERSONALITIES.map(pers => (
-                        <option key={pers.id} value={pers.id} title={pers.description}>
-                          {pers.name}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="personality-desc">
-                      {PERSONALITIES.find(pers => pers.id === p.personality)?.description}
-                    </span>
-                  </div>
-                )}
+                {/* Difficulty and personality (bots only), e.g. "Beginner TAG" */}
+                {p.isBot && p.personality && (() => {
+                  const difficulty = BOT_DIFFICULTIES.find(d => d.id === (p.difficulty ?? DEFAULT_BOT_DIFFICULTY));
+                  const personality = PERSONALITIES.find(pers => pers.id === p.personality);
+                  return (
+                    <div className="bot-selects">
+                      <select
+                        className="personality-select"
+                        aria-label="Difficulty"
+                        title={difficulty?.description}
+                        value={p.difficulty ?? DEFAULT_BOT_DIFFICULTY}
+                        disabled={!isHost}
+                        onChange={e => handleSetDifficulty(p.id, e.target.value as BotDifficulty)}
+                      >
+                        {BOT_DIFFICULTIES.map(d => (
+                          <option key={d.id} value={d.id} title={d.description}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        className="personality-select"
+                        aria-label="Personality"
+                        title={personality?.description}
+                        value={p.personality}
+                        disabled={!isHost}
+                        onChange={e => handleSetPersonality(p.id, e.target.value as BotPersonalityId)}
+                      >
+                        {PERSONALITIES.map(pers => (
+                          <option key={pers.id} value={pers.id} title={pers.description}>
+                            {pers.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })()}
               </li>
             ))}
           </ul>
@@ -232,7 +253,7 @@ export function MainMenu({ gameState, onLeave }: Props) {
               Leave
             </button>
             {isHost && (
-              <button className="btn btn-secondary" onClick={() => handleAddBot('easy')}>
+              <button className="btn btn-secondary" onClick={() => handleAddBot(DEFAULT_BOT_DIFFICULTY)}>
                 + Add Bot
               </button>
             )}

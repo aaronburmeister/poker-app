@@ -31,6 +31,8 @@ export interface PlayerState {
   position?: Position;
   /** Only set for bot players */
   personality?: BotPersonalityId;
+  /** Only set for bot players, in the lobby */
+  difficulty?: BotDifficulty;
 }
 
 /**
@@ -170,7 +172,34 @@ export interface RoomOptions {
   blindLevels: BlindLevel[];
 }
 
-export type BotDifficulty = 'easy';
+/** How well a bot plays its personality: which skills it has (see BOT_DIFFICULTIES) */
+export type BotDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface BotDifficultyInfo {
+  id: BotDifficulty;
+  name: string;
+  description: string;
+}
+
+export const BOT_DIFFICULTIES: BotDifficultyInfo[] = [
+  {
+    id: 'easy',
+    name: 'Beginner',
+    description: 'Plays its own cards: ignores position and bet sizes, chases draws at any price, and gives up on bluffs. Its timing gives its hand away: quick when weak, slow before betting a strong hand.',
+  },
+  {
+    id: 'medium',
+    name: 'Intermediate',
+    description: 'Solid fundamentals: plays by position, reads bet sizes, prices every call, and follows through on bluffs. Plays everyone the same way.',
+  },
+  {
+    id: 'hard',
+    name: 'Expert',
+    description: 'Everything an Intermediate does, plus it reads each opponent from their stats and adjusts: calls aggressive players down lighter, value bets calling stations, steals from tight players. No timing tells.',
+  },
+];
+
+export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'medium';
 
 export type BotPersonalityId = 'nit' | 'calling_station' | 'tag' | 'lag' | 'maniac';
 

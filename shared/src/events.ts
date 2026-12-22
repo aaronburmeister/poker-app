@@ -52,6 +52,8 @@ export interface ClientToServerEvents {
   rename_bot: (data: { botId: string; name: string }) => void;
 
   set_bot_personality: (data: { botId: string; personality: BotPersonalityId }) => void;
+
+  set_bot_difficulty: (data: { botId: string; difficulty: BotDifficulty }) => void;
 }
 
 export interface ServerToClientEvents {

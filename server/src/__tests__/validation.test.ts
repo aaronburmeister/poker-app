@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseAction, parsePlayerName, parseRoomOptions, parsePreferences } from '../validation';
+import { parseAction, parseDifficulty, parsePlayerName, parseRoomOptions, parsePreferences } from '../validation';
 
 const goodOptions = {
   maxPlayers: 6, smallBlind: 10, bigBlind: 20, startingChips: 1000,
@@ -7,6 +7,12 @@ const goodOptions = {
 };
 
 describe('validation', () => {
+  it('accepts the three bot difficulties and nothing else', () => {
+    for (const d of ['easy', 'medium', 'hard']) expect(parseDifficulty(d)).toBe(d);
+    expect(() => parseDifficulty('insane')).toThrow(/difficulty/);
+    expect(() => parseDifficulty(undefined)).toThrow(/difficulty/);
+  });
+
   it('parseAction accepts well-formed actions and strips extra fields', () => {
     expect(parseAction({ type: 'FOLD', amount: 5 })).toEqual({ type: 'FOLD' });
     expect(parseAction({ type: 'RAISE', amount: 60 })).toEqual({ type: 'RAISE', amount: 60 });

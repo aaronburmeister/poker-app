@@ -142,6 +142,10 @@ io.on('connection', socket => {
     room.setBotPersonality(playerId, parseId(data?.botId, 'bot id'), parsePersonality(data?.personality));
   }));
 
+  socket.on('set_bot_difficulty', data => seated(({ room, playerId }) => {
+    room.setBotDifficulty(playerId, parseId(data?.botId, 'bot id'), parseDifficulty(data?.difficulty));
+  }));
+
   socket.on('disconnect', () => {
     console.log('disconnected:', socket.id);
     manager.handleDisconnect(socket.id);

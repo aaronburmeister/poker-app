@@ -103,14 +103,14 @@ Includes feedback from a Gemini review (December 2026), mostly about the implied
 
 ---
 
-## Phase 4 — Better bots
+## Phase 4 — Better bots ✅
 
 Split into four parts, one PR each:
 
 - **4a. Preflop** ✅: range-based decisions by seat, realistic sizing, push-or-fold when short, and big calls priced with equity.
 - **4b. After the flop** ✅: real hand strength, equity-priced calls, bluffs only with bets, one plan per hand.
 - **4c. Bots read the HUD** ✅: adjust to each opponent's stats and bet sizes.
-- **4d. Feel**: difficulty levels and human-like timing.
+- **4d. Feel** ✅: difficulty levels and human-like timing.
 
 ### Preflop (4a) ✅
 - [x] **Range-based preflop play.** Bots rank all 169 starting hands from best to worst (`server/src/bot/handRanking.ts`), using the Position Guide's charts so "top 16%" is the early-position chart. Each personality is a set of widths (`server/src/bot/profiles.ts`): how much of the chart it opens, what it limps, and what it 3-bets, calls, 4-bets and 5-bets with. Each width narrows as raises get bigger, for every caller already in, and for early-position openers.
@@ -154,9 +154,22 @@ Bots read every player, humans included, from the same session stats the HUD sho
 
 Head-to-head over 4,000 hands, with reads off and then on: TAG vs Maniac went from about −85 to about +8 BB/100 for the TAG, LAG vs Maniac from about −115 to about 0, and every style now beats a Calling Station by much more. At a full table the Maniac does well again, by running over the Nit and the Calling Station, which is the textbook result. All five styles still read as themselves (12 of 12 seeds).
 
-### Feel (4d)
-- [ ] **Difficulty levels.** The `BotDifficulty` type exists but only has `'easy'`. Personality and difficulty could be separate settings.
-- [ ] **Vary bot timing**: think longer on big decisions and snap-check obvious ones. It makes bots feel human, and it can act as a learnable "tell".
+### Feel (4d) ✅
+- [x] **Difficulty levels** (`server/src/bot/skill.ts`), set per bot in the lobby next to personality. Personality is *what* a bot likes to play; difficulty is *how well* it plays it. Each level adds real skills rather than random blunders:
+
+  | Skill | Beginner | Intermediate | Expert |
+  |---|---|---|---|
+  | Ranges by seat | — (the cutoff's chart everywhere) | ✓ | ✓ |
+  | Reads bet sizes | — (every bet reads as two-thirds pot) | ✓ | ✓ |
+  | Prices calls | — (chases any draw for up to a pot-sized bet) | ✓ | ✓ |
+  | Push or fold when short | — | ✓ | ✓ |
+  | Follows through on bluffs | — (decides afresh each street) | ✓ | ✓ |
+  | Reads opponents' stats (4c) | — | — | ✓ |
+  | Fuzz at range edges | ±30% | ±15% | ±10% |
+  | Timing tells | yes | a little | none |
+
+  New bots are Intermediate. Every personality still reads as itself in the HUD at every difficulty. In head-to-head play, Expert beats Beginner for every personality except in the noisy Maniac mirror. Against a full Expert table, an Expert Maniac seat wins and Beginner and Intermediate Maniacs lose. For a TAG seat, Expert is clearly best, while Beginner and Intermediate are close, since a TAG's tight preflop play hides most leaks.
+- [x] **Varied bot timing** (`server/src/bot/timing.ts`). Every bot thinks longer when more is at stake: quick routine folds and free checks, long pauses over calls and raises that risk much of the stack. That alone reveals nothing. For Beginners, timing also follows hand strength, a learnable tell: instant checks and folds when weak, a long pause before betting a strong hand. Experts have no tell. The room's bot speed scales it all.
 
 ---
 

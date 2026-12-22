@@ -5,6 +5,7 @@ import { preflopEquity } from './equity';
 import { inTop, topRange } from './handRanking';
 import { modelsFor, NEUTRAL, type OpponentModel } from './opponentModel';
 import type { PreflopProfile } from './profiles';
+import { SKILLS, type Skill } from './skill';
 
 /**
  * Preflop decisions from ranges. Every choice is "is my hand in the top X% for this
@@ -102,20 +103,23 @@ export function seatWidth(position: Position | undefined, headsUp: boolean): num
  * A raise this big relative to the pot narrows (or, if small, widens) the range it
  * represents. 2 × the pot is the norm: 2.5–3 BB into the blinds, a 3× 3-bet, a 2.3× 4-bet.
  */
-function sizeFactor(spot: PreflopSpot): number {
+function sizeFactor(spot: PreflopSpot, skill: Skill): number {
+  if (!skill.readsBetSizes) return 1;
   const ratio = spot.lastRaiseTo / Math.max(1, spot.potBeforeLastRaise);
   return clamp(Math.sqrt(2 / ratio), 0.35, 1.2);
 }
 
 /** The share of hands the last raiser is assumed to hold, given how often they raise */
-function raiserWidth(state: GameState, spot: PreflopSpot, headsUp: boolean, models: Map<string, OpponentModel>): number {
+function raiserWidth(
+  state: GameState, spot: PreflopSpot, headsUp: boolean, models: Map<string, OpponentModel>, skill: Skill,
+): number {
   const raiser = state.players.find(p => p.id === spot.lastRaiserId);
   const raises = (models.get(spot.lastRaiserId ?? '') ?? NEUTRAL).raises;
   const base = (spot.raises === 1 ? seatWidth(raiser?.position, headsUp)
     : spot.raises === 2 ? 0.08
     : spot.raises === 3 ? 0.04
     : 0.025) * raises;
-  let size = sizeFactor(spot);
+  let size = sizeFactor(spot, skill);
   // Shoving a short stack is routine, not a sign of a monster
   if (raiser?.status === 'all-in' && spot.lastRaiseTo <= SHORT_STACK_BB * state.bigBlindAmount) {
     size = Math.max(size, 0.8);
@@ -145,13 +149,13 @@ function stealFactor(state: GameState, me: PlayerState, models: Map<string, Oppo
   return clamp(1 + 0.5 * (1 - loose), 0.85, 1.4);
 }
 
-/** Natural mixing at the edges of a range: widths wobble ±10% from decision to decision */
-function wobble(width: number): number {
-  return width * (0.9 + 0.2 * Math.random());
+/** Mixing at the edges of a range: widths wander ±fuzz from decision to decision */
+function wobble(width: number, fuzz: number): number {
+  return width * (1 - fuzz + 2 * fuzz * Math.random());
 }
 
 export function decidePreflop(
-  state: GameState, me: PlayerState, cards: Card[], profile: PreflopProfile,
+  state: GameState, me: PlayerState, cards: Card[], profile: PreflopProfile, skill: Skill = SKILLS.hard,
 ): PlayerAction {
   const key = handKey(cards);
   const bb = state.bigBlindAmount;
@@ -163,14 +167,18 @@ export function decidePreflop(
   const opponents = state.players.filter(p => p.id !== me.id && (p.status === 'active' || p.status === 'all-in'));
   const biggestOther = Math.max(0, ...opponents.map(p => p.chips + p.bet));
   const effectiveBB = Math.min(me.chips + me.bet, biggestOther) / bb;
-  const short = effectiveBB <= SHORT_STACK_BB;
+  const short = skill.pushFold && effectiveBB <= SHORT_STACK_BB;
+  const fuzz = (w: number) => wobble(w, skill.fuzz);
 
-  const models = modelsFor(state);
-  // Steal more when the players left to act are tight, less when they defend a lot
-  const chart = seatWidth(me.position, headsUp) * profile.openScale
+  const models = skill.readsHud ? modelsFor(state) : new Map<string, OpponentModel>();
+  // Without position sense, the cutoff's chart everywhere: about the average width, but
+  // too loose early and too tight on the button. Steal more when the players left to act
+  // are tight, less when they defend a lot.
+  const seat = skill.positionAware ? seatWidth(me.position, headsUp) : headsUp ? 0.5 : seatWidth('CO', false);
+  const chart = seat * profile.openScale
     * (spot.raises === 0 && spot.limpers === 0 ? stealFactor(state, me, models) : 1);
-  const raiseWidth = wobble(Math.min(profile.openRaiseCap, chart));
-  const playWidth = wobble(Math.max(chart, profile.limpWidth));
+  const raiseWidth = fuzz(Math.min(profile.openRaiseCap, chart));
+  const playWidth = fuzz(Math.max(chart, profile.limpWidth));
 
   // ── Nobody has raised ──────────────────────────────────────────────────────
   if (spot.raises === 0) {
@@ -210,7 +218,9 @@ export function decidePreflop(
     // against early ones and players who rarely raise
     const raiser = state.players.find(p => p.id === spot.lastRaiserId);
     const raises = (models.get(spot.lastRaiserId ?? '') ?? NEUTRAL).raises;
-    const opener = clamp(Math.sqrt(seatWidth(raiser?.position, headsUp) * raises / 0.27), 0.7, 1.5);
+    const opener = skill.positionAware
+      ? clamp(Math.sqrt(seatWidth(raiser?.position, headsUp) * raises / 0.27), 0.7, 1.5)
+      : 1;
     reraise *= opener;
     cont *= opener;
   } else if (spot.raises === 2) {
@@ -221,17 +231,17 @@ export function decidePreflop(
     cont = profile.callFourBet;
   }
   // A bigger raise represents more; each caller already in means another range to beat
-  const size = sizeFactor(spot);
+  const size = sizeFactor(spot, skill);
   const callers = spot.callersSinceRaise.length;
   cont *= size * 0.8 ** callers;
   reraise *= Math.max(0.6, size) * 0.85 ** callers;
-  reraise = wobble(reraise);
-  cont = Math.max(wobble(cont), reraise);
+  reraise = fuzz(reraise);
+  cont = Math.max(fuzz(cont), reraise);
 
   const anyoneAllIn = opponents.some(p => p.status === 'all-in');
   const bigCall = callAmount >= me.chips * BIG_CALL_SHARE;
   if (short || bigCall || anyoneAllIn) {
-    return priceBigDecision(state, me, cards, profile, spot, headsUp, models, { key, reraise, cont });
+    return priceBigDecision(state, me, cards, profile, spot, headsUp, models, skill, { key, reraise, cont });
   }
 
   if (inTop(key, reraise)) {
@@ -249,10 +259,10 @@ export function decidePreflop(
  */
 function priceBigDecision(
   state: GameState, me: PlayerState, cards: Card[], profile: PreflopProfile,
-  spot: PreflopSpot, headsUp: boolean, models: Map<string, OpponentModel>,
+  spot: PreflopSpot, headsUp: boolean, models: Map<string, OpponentModel>, skill: Skill,
   r: { key: string; reraise: number; cont: number },
 ): PlayerAction {
-  const raiser = raiserWidth(state, spot, headsUp, models);
+  const raiser = raiserWidth(state, spot, headsUp, models, skill);
   // Callers of the raise have a somewhat wider range than the raiser, more so if loose
   const caller = (id: string) => clamp(Math.min(0.3, raiser * 1.6) * (models.get(id) ?? NEUTRAL).loose, 0.02, 0.6);
   const widths = [raiser, ...spot.callersSinceRaise.map(caller)];

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RoomOptions } from '@poker/shared';
 import { GameRoom, DEFAULT_TIMING } from '../GameRoom';
+import { MAX_THINK_MS } from '../bot/timing';
 
 const OPTS: RoomOptions = {
   maxPlayers: 6, smallBlind: 10, bigBlind: 20, startingChips: 200,
@@ -69,8 +70,9 @@ describe('GameRoom — bots', () => {
     // First hand: button = player index 1 (a bot) acts first 3-handed
     const first = currentId(room);
     expect(first).not.toBe(room.hostId);
-    vi.advanceTimersByTime(DEFAULT_TIMING.botDelayMs);
-    expect(room.getStateForPlayer('x').handLog.length).toBeGreaterThan(3);
+    const logLength = room.getStateForPlayer('x').handLog.length;
+    vi.advanceTimersByTime(MAX_THINK_MS);
+    expect(room.getStateForPlayer('x').handLog.length).toBeGreaterThan(logLength);
   });
 
   it("bots see everyone's session stats when they decide", () => {
@@ -79,10 +81,10 @@ describe('GameRoom — bots', () => {
     room.addBot(room.hostId, 'easy');
     const seen: (number | undefined)[] = [];
     const bot = (room as any).bot;
-    const decide = bot.decide.bind(bot);
-    bot.decide = (state: any, id: string, p: any) => {
+    const think = bot.think.bind(bot);
+    bot.think = (state: any, id: string, p: any, d: any) => {
       seen.push(state.playerStats?.[room.hostId]?.hands);
-      return decide(state, id, p);
+      return think(state, id, p, d);
     };
     room.startGame(room.hostId);
     // The host folds whenever it's their turn; play into the second hand
@@ -94,7 +96,7 @@ describe('GameRoom — bots', () => {
     }
     for (let step = 0; step < 10 && seen.every(h => h !== 1); step++) {
       if (currentId(room) === room.hostId) room.handleAction(room.hostId, { type: 'FOLD' });
-      vi.advanceTimersByTime(DEFAULT_TIMING.botDelayMs);
+      vi.advanceTimersByTime(MAX_THINK_MS);
     }
     expect(seen[0]).toBeUndefined(); // nothing tallied before the first hand ends
     expect(seen).toContain(1);       // one hand played by the second
@@ -104,7 +106,7 @@ describe('GameRoom — bots', () => {
     const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
     room.addBot(room.hostId, 'easy');
     room.addBot(room.hostId, 'easy');
-    (room as any).bot.decide = () => { throw new Error('boom'); };
+    (room as any).bot.think = () => { throw new Error('boom'); };
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     room.startGame(room.hostId);
     const bot = currentId(room);
@@ -123,6 +125,27 @@ describe('GameRoom — bots', () => {
     expect(() => room.removeBot(room.hostId, botId)).toThrow(/during a game/);
     expect(() => room.renameBot(room.hostId, botId, 'X')).toThrow(/during a game/);
     expect(() => room.setBotPersonality(room.hostId, botId, 'nit')).toThrow(/during a game/);
+    expect(() => room.setBotDifficulty(room.hostId, botId, 'hard')).toThrow(/during a game/);
+  });
+
+  it('have a difficulty the host can change in the lobby (Intermediate by default)', () => {
+    const { room, hostId, guestId } = twoHumans();
+    room.addBot(hostId);
+    const botOf = () => room.getStateForPlayer(hostId).players.find(p => p.isBot)!;
+    expect(botOf().difficulty).toBe('medium');
+    room.setBotDifficulty(hostId, botOf().id, 'easy');
+    expect(botOf().difficulty).toBe('easy');
+    expect(() => room.setBotDifficulty(guestId, botOf().id, 'hard')).toThrow(/Only the host/);
+  });
+
+  it("scales bots' thinking time by the room's bot speed", () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS, { botDelayMs: 120 });
+    room.addBot(room.hostId);
+    room.addBot(room.hostId);
+    room.startGame(room.hostId);
+    const logLength = room.getStateForPlayer('x').handLog.length;
+    vi.advanceTimersByTime(MAX_THINK_MS / 10);
+    expect(room.getStateForPlayer('x').handLog.length).toBeGreaterThan(logLength);
   });
 });
 

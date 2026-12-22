@@ -2,8 +2,9 @@ import type { Card, GameState, PlayerAction, PlayerState } from '@poker/shared';
 import { raiseTo } from './actions';
 import { hasDraw } from './draws';
 import { estimateEquityVsCombos } from './equity';
-import { modelsFor, NEUTRAL } from './opponentModel';
+import { modelsFor, NEUTRAL, type OpponentModel } from './opponentModel';
 import type { PostflopProfile } from './profiles';
+import { SKILLS, type Skill } from './skill';
 import { opponentCombos, readHand } from './reads';
 
 /**
@@ -43,16 +44,28 @@ const TIGHT = 0.75;
 /** Against a player this aggressive, let them bluff into a strong hand */
 const AGGRESSIVE = 1.6;
 
+/** A decision, plus how strong the bot thought its hand was (0–1 equity), for timing */
+export interface PostflopDecision {
+  action: PlayerAction;
+  equity: number;
+}
+
 export function decidePostflop(
   state: GameState, me: PlayerState, cards: Card[], profile: PostflopProfile, plan: HandPlan,
-): PlayerAction {
+  skill: Skill = SKILLS.hard,
+): PostflopDecision {
   const board = state.communityCards;
   const opponents = state.players.filter(p => p.id !== me.id && (p.status === 'active' || p.status === 'all-in'));
   const toCall = Math.min(state.currentBet - me.bet, me.chips);
-  if (opponents.length === 0) return toCall > 0 ? { type: 'CALL' } : { type: 'CHECK' };
+  if (opponents.length === 0) return { action: toCall > 0 ? { type: 'CALL' } : { type: 'CHECK' }, equity: 1 };
 
-  const models = modelsFor(state);
+  const models = skill.readsHud ? modelsFor(state) : new Map<string, OpponentModel>();
   const read = readHand(state, models);
+  // A bot that doesn't read bet sizes knows a bet means strength, but reads every bet as a
+  // standard two-thirds of the pot, whether it was a min-bet or an overbet
+  if (!skill.readsBetSizes) {
+    for (const list of read.actions.values()) for (const action of list) action.sizeOfPot = 0.66;
+  }
   const ranges = opponents.map(o => opponentCombos(state, o.id, read, cards, models.get(o.id)));
   const them = opponents.map(o => models.get(o.id) ?? NEUTRAL);
   const mostCalling = Math.max(...them.map(m => m.callsDown));
@@ -69,14 +82,17 @@ export function decidePostflop(
   const someoneCanCall = opponents.some(o => o.status === 'active' && o.chips > 0);
   const mayRaise = state.canRaise && someoneCanCall && me.chips > toCall;
   const bet = () => raiseTo(me, state, pot * profile.betSize);
+  // A bot that doesn't plan its bluffs decides afresh at every decision, and gives up at random
+  const wantsBluff = (planned: boolean) => (skill.plansBluffs ? planned : Math.random() < profile.bluff);
+  const slowplay = profile.slowplay + (maniacInPot ? 0.2 : 0);
 
-  // ── Checked to us ──────────────────────────────────────────────────────────
-  if (toCall <= 0) {
+  return { action: toCall <= 0 ? checkedTo() : facingBet(), equity };
+
+  function checkedTo(): PlayerAction {
     if (!mayRaise) return { type: 'CHECK' };
     // Bet thinner for value into players who call too much
     const valueLine = profile.valueBet + 0.1 * (n - 1) - Math.min(0.2, Math.max(0, 0.2 * (mostCalling - 1)));
     if (share >= valueLine) {
-      const slowplay = profile.slowplay + (maniacInPot ? 0.2 : 0);
       if (share >= valueLine + 0.3 && Math.random() < slowplay) return { type: 'CHECK' };
       return bet();
     }
@@ -84,34 +100,37 @@ export function decidePostflop(
     if (bluffable && draw && Math.random() < profile.semiBluff) return bet();
     // Barrel the plan, but on the river check hands that might win a showdown. Never
     // bluff with nothing into someone who won't fold.
-    const bluffing = allTight ? plan.bluffVsTight : plan.bluff;
+    const bluffing = wantsBluff(allTight ? plan.bluffVsTight : plan.bluff);
     if (bluffable && bluffing && mostCalling < CALLS_DOWN && (!river || share < 0.6)) return bet();
     return { type: 'CHECK' };
   }
 
-  // ── Facing a bet ───────────────────────────────────────────────────────────
-  const price = toCall / (pot + toCall);
-  // Nothing more to come once we're all-in, on the river, or against all-in players only
-  const finalCall = river || toCall >= me.chips || !someoneCanCall;
-  const realized = finalCall ? equity : equity * profile.realization;
-  const reraise = () => raiseTo(me, state, state.currentBet * (read.streetRaises >= 2 ? 2.5 : 3));
+  function facingBet(): PlayerAction {
+    const price = toCall / (pot + toCall);
+    // Nothing more to come once we're all-in, on the river, or against all-in players only
+    const finalCall = river || toCall >= me.chips || !someoneCanCall;
+    // A bot that doesn't price calls counts its full equity
+    const realized = finalCall || !skill.pricesCalls ? equity : equity * profile.realization;
+    const reraise = () => raiseTo(me, state, state.currentBet * (read.streetRaises >= 2 ? 2.5 : 3));
 
-  // Each re-raise on a street needs a stronger hand, so raising wars stop
-  const raiseLine = profile.valueRaise + 0.15 * Math.max(0, read.streetRaises - 1);
-  if (mayRaise && share >= raiseLine) {
-    const slowplay = profile.slowplay + (maniacInPot ? 0.2 : 0);
-    if (!river && Math.random() < slowplay) return { type: 'CALL' };
-    return reraise();
+    // Each re-raise on a street needs a stronger hand, so raising wars stop
+    const raiseLine = profile.valueRaise + 0.15 * Math.max(0, read.streetRaises - 1);
+    if (mayRaise && share >= raiseLine) {
+      if (!river && Math.random() < slowplay) return { type: 'CALL' };
+      return reraise();
+    }
+    // Semi-bluff raise: heads-up, a strong draw, against a single bet
+    if (mayRaise && n === 1 && draw && wantsBluff(plan.bluff) && read.streetRaises === 1
+        && Math.random() < profile.semiBluff * 0.5) {
+      return reraise();
+    }
+    // …and one that doesn't price calls chases any draw for up to a pot-sized bet
+    if (!skill.pricesCalls && draw && toCall <= pot) return { type: 'CALL' };
+    // Loose callers tighten toward the true price as a call risks more of their stack
+    const commit = Math.min(1, toCall / Math.max(1, me.chips));
+    const margin = profile.callMargin < 1
+      ? profile.callMargin + (1 - profile.callMargin) * 0.6 * commit
+      : profile.callMargin;
+    return realized >= price * margin ? { type: 'CALL' } : { type: 'FOLD' };
   }
-  // Semi-bluff raise: heads-up, a strong draw, against a single bet
-  if (mayRaise && n === 1 && draw && plan.bluff && read.streetRaises === 1
-      && Math.random() < profile.semiBluff * 0.5) {
-    return reraise();
-  }
-  // Loose callers tighten toward the true price as a call risks more of their stack
-  const commit = Math.min(1, toCall / Math.max(1, me.chips));
-  const margin = profile.callMargin < 1
-    ? profile.callMargin + (1 - profile.callMargin) * 0.6 * commit
-    : profile.callMargin;
-  return realized >= price * margin ? { type: 'CALL' } : { type: 'FOLD' };
 }

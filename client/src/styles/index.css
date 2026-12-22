@@ -223,10 +223,9 @@ body {
   gap: 6px;
 }
 
-.lobby-player-personality {
+.bot-selects {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .personality-select {
@@ -243,12 +242,6 @@ body {
 .personality-select:disabled {
   cursor: default;
   opacity: 0.7;
-}
-
-.personality-desc {
-  font-size: 0.72rem;
-  color: var(--ui-muted);
-  line-height: 1.4;
 }
 
 .rename-form {

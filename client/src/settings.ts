@@ -5,12 +5,15 @@ export interface Settings {
   revealAllHands: boolean;
   /** Show each player's session stats (VPIP/PFR and a style read) on their seat */
   showStats: boolean;
+  /** Four-color deck: diamonds blue and clubs green, so no two suits share a color */
+  fourColorDeck: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   showOdds: false,
   revealAllHands: true,
   showStats: true,
+  fourColorDeck: false,
 };
 
 const KEY = 'poker.settings';
@@ -24,6 +27,9 @@ export function loadSettings(): Settings {
         ? stored.revealAllHands
         : DEFAULT_SETTINGS.revealAllHands,
       showStats: typeof stored.showStats === 'boolean' ? stored.showStats : DEFAULT_SETTINGS.showStats,
+      fourColorDeck: typeof stored.fourColorDeck === 'boolean'
+        ? stored.fourColorDeck
+        : DEFAULT_SETTINGS.fourColorDeck,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

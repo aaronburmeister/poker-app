@@ -45,7 +45,7 @@ export function CardComponent({ card, faceDown, small, animDelay = 0, glow }: Pr
 
   return (
     <div
-      className={`card card-face ${red ? 'card-red' : 'card-black'} ${small ? 'card-small' : ''} ${flipping ? 'card-flip-in' : ''} ${glow ? `card--${glow}` : ''}`}
+      className={`card card-face ${red ? 'card-red' : 'card-black'} card-${card.suit} ${small ? 'card-small' : ''} ${flipping ? 'card-flip-in' : ''} ${glow ? `card--${glow}` : ''}`}
       style={flipping ? { animationDelay: `${animDelay}ms` } : undefined}
       onAnimationEnd={() => setFlipping(false)}
     >

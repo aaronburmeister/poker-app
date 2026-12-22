@@ -23,6 +23,10 @@ export default function App() {
   const decisions = useRef(new Map<string, DecisionSnapshot>());
 
   useEffect(() => { saveSettings(settings); }, [settings]);
+  // On the root element so every card follows it: the table, history, drills and guides
+  useEffect(() => {
+    document.documentElement.classList.toggle('four-color', settings.fourColorDeck);
+  }, [settings.fourColorDeck]);
   useEffect(() => { saveSessionData(sessionData); }, [sessionData]);
 
   useEffect(() => {

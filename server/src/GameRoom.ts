@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 import type {
-  BotDifficulty, BotPersonalityId, GameOverInfo, GameState, PlayerAction, PlayerPreferences,
+  BotDifficulty, BotPersonalityChoice, BotPersonalityId, GameOverInfo, GameState, PlayerAction, PlayerPreferences,
   PlayerStats, RoomOptions, Standing,
 } from '@poker/shared';
 import { addStats, DEFAULT_BOT_DIFFICULTY, EMPTY_STATS, tallyHand } from '@poker/shared';
@@ -14,6 +14,8 @@ interface RoomPlayer {
   isBot: boolean;
   chips: number;
   personality?: BotPersonalityId;
+  /** The personality was dealt at random: hidden from everyone until the game ends */
+  personalityRandom?: boolean;
   difficulty?: BotDifficulty;
   /** Secret that lets a human reclaim this seat after a refresh. Never sent to other players. */
   token: string;
@@ -131,25 +133,42 @@ export class GameRoom {
     return { playerId: player.id, token: player.token };
   }
 
-  addBot(requesterId: string, difficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY): void {
+  /** Add a bot, named `name` unless someone at the table already has that name */
+  addBot(
+    requesterId: string,
+    difficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY,
+    name?: string,
+    personality: BotPersonalityChoice = 'random',
+  ): void {
     this.assertHost(requesterId, 'add bots');
     this.assertInLobby('add bots');
     if (this.players.length >= this.options.maxPlayers) throw new Error('Room is full');
 
-    const name = BOT_NAMES[botNameIdx++ % BOT_NAMES.length];
+    const taken = new Set(this.players.map(p => p.name.toLowerCase()));
+    if (!name || taken.has(name.toLowerCase())) name = this.nextBotName(taken);
     this.players.push({
       id: generateId(),
       name,
       socketId: null,
       isBot: true,
       chips: this.options.startingChips,
-      personality: randomPersonality(),
+      personality: personality === 'random' ? randomPersonality() : personality,
+      personalityRandom: personality === 'random',
       difficulty,
       token: '',
       preferences: DEFAULT_PREFERENCES,
       away: false,
     });
     this.changed();
+  }
+
+  /** The next name from the list that nobody at the table has */
+  private nextBotName(taken: Set<string>): string {
+    for (let i = 0; i < BOT_NAMES.length; i++) {
+      const name = BOT_NAMES[botNameIdx++ % BOT_NAMES.length];
+      if (!taken.has(name.toLowerCase())) return name;
+    }
+    return `Bot ${this.players.length + 1}`;
   }
 
   removeBot(requesterId: string, botId: string): void {
@@ -170,11 +189,15 @@ export class GameRoom {
     this.changed();
   }
 
-  setBotPersonality(requesterId: string, botId: string, personality: BotPersonalityId): void {
+  /** Set a personality, or 'random' to deal a new secret one (keeping it if it's already random) */
+  setBotPersonality(requesterId: string, botId: string, choice: BotPersonalityChoice): void {
     this.assertHost(requesterId, 'change bot personalities');
     this.assertInLobby('change bot personalities');
     const player = this.players.find(p => p.id === botId && p.isBot);
     if (!player) throw new Error('Bot not found');
+    if (choice === 'random' && player.personalityRandom) return;
+    const personality = choice === 'random' ? randomPersonality() : choice;
+    player.personalityRandom = choice === 'random';
     if (player.personality !== personality) {
       // Its old numbers describe a different player now
       this.stats.delete(botId);
@@ -585,7 +608,9 @@ export class GameRoom {
         isDealer: false,
         isSmallBlind: false,
         isBigBlind: false,
-        personality: p.personality,
+        // A random personality stays secret until the game-over screen
+        personality: p.personalityRandom && !this.gameOver ? undefined : p.personality,
+        personalityRandom: p.isBot ? !!p.personalityRandom : undefined,
         difficulty: p.difficulty,
       })),
       communityCards: [],

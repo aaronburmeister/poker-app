@@ -1,13 +1,12 @@
 import { useState, FormEvent } from 'react';
-import type { BlindLevel, BotDifficulty, BotPersonalityId, GameState, RoomOptions, SeatAck } from '@poker/shared';
+import type { BlindLevel, BotDifficulty, BotPersonalityChoice, GameState, RoomOptions, SeatAck } from '@poker/shared';
 import { BOT_DIFFICULTIES, DEFAULT_BOT_DIFFICULTY, PERSONALITIES } from '@poker/shared';
 import { socket } from '../socket';
 import { saveSeat } from '../session';
+import { loadLobbySetup, nextSavedBot, saveLobbySetup, type SavedBot, type TournamentSpeed } from '../lobbyMemory';
 import { DrillMode } from './DrillMode';
 
 // ── Blind structure data ──────────────────────────────────────────────────────
-
-type TournamentSpeed = 'slow' | 'standard' | 'turbo';
 
 const SLOW_LEVELS: BlindLevel[] = [
   { small: 10, big: 20 }, { small: 15, big: 30 }, { small: 20, big: 40 },
@@ -39,6 +38,8 @@ const STARTING_BLIND_OPTIONS = [
   { label: '100 / 200', small: 100, big: 200 },
 ];
 
+const BLIND_KEYS = STARTING_BLIND_OPTIONS.map(o => `${o.small}/${o.big}`);
+
 function computeBlindLevels(small: number, big: number, speed: TournamentSpeed, interval: number): BlindLevel[] {
   if (interval === 0) return [{ small, big }];
   const levels = SPEED_LEVELS[speed];
@@ -51,28 +52,38 @@ interface Props {
   onLeave: () => void;
 }
 
-const DEFAULT_OPTIONS: RoomOptions = {
-  maxPlayers: 6,
-  smallBlind: 10,
-  bigBlind: 20,
-  startingChips: 1000,
-  blindIncreaseInterval: 0,
-  blindLevels: [{ small: 10, big: 20 }],
-};
+/** Room options from the setup remembered from your last game (or the defaults) */
+function optionsFrom(setup: ReturnType<typeof loadLobbySetup>): RoomOptions {
+  const [small, big] = setup.startingBlinds.split('/').map(Number);
+  return {
+    maxPlayers: setup.maxPlayers,
+    smallBlind: small,
+    bigBlind: big,
+    startingChips: setup.startingChips,
+    blindIncreaseInterval: setup.blindIncreaseInterval,
+    blindLevels: computeBlindLevels(small, big, setup.tournamentSpeed, setup.blindIncreaseInterval),
+  };
+}
 
 type Screen = 'home' | 'create' | 'join' | 'drills';
 
+const RANDOM_DESCRIPTION =
+  'Random: dealt a secret personality. Read it from how the bot plays; it is revealed when the game ends.';
+
 export function MainMenu({ gameState, onLeave }: Props) {
+  // Your name, the table setup and the bots from last time, filled back in
+  const [saved] = useState(() => loadLobbySetup(BLIND_KEYS));
+  const [savedBots, setSavedBots] = useState<SavedBot[]>(saved.bots);
   const [screen, setScreen] = useState<Screen>('home');
-  const [playerName, setPlayerName] = useState('');
+  const [playerName, setPlayerName] = useState(saved.playerName);
   const [roomCode, setRoomCode] = useState('');
-  const [options, setOptions] = useState<RoomOptions>(DEFAULT_OPTIONS);
+  const [options, setOptions] = useState<RoomOptions>(() => optionsFrom(saved));
   const [loading, setLoading] = useState(false);
   const [localError, setLocalError] = useState('');
   const [renamingBotId, setRenamingBotId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
-  const [startingBlindsKey, setStartingBlindsKey] = useState('10/20');
-  const [tournamentSpeed, setTournamentSpeed] = useState<TournamentSpeed>('standard');
+  const [startingBlindsKey, setStartingBlindsKey] = useState(saved.startingBlinds);
+  const [tournamentSpeed, setTournamentSpeed] = useState<TournamentSpeed>(saved.tournamentSpeed);
 
   function updateBlindSelection(blindKey: string, speed: TournamentSpeed, interval: number) {
     const found = STARTING_BLIND_OPTIONS.find(o => `${o.small}/${o.big}` === blindKey)
@@ -108,6 +119,14 @@ export function MainMenu({ gameState, onLeave }: Props) {
   function handleCreate(e: FormEvent) {
     e.preventDefault();
     if (!playerName.trim()) return;
+    saveLobbySetup({
+      playerName: playerName.trim(),
+      startingChips: options.startingChips,
+      maxPlayers: options.maxPlayers,
+      startingBlinds: startingBlindsKey,
+      blindIncreaseInterval: options.blindIncreaseInterval,
+      tournamentSpeed,
+    }, BLIND_KEYS);
     connect();
     setLoading(true);
     setLocalError('');
@@ -117,6 +136,7 @@ export function MainMenu({ gameState, onLeave }: Props) {
   function handleJoin(e: FormEvent) {
     e.preventDefault();
     if (!playerName.trim() || !roomCode.trim()) return;
+    saveLobbySetup({ playerName: playerName.trim() }, BLIND_KEYS);
     connect();
     setLoading(true);
     setLocalError('');
@@ -128,13 +148,23 @@ export function MainMenu({ gameState, onLeave }: Props) {
   }
 
   function handleStartGame() {
+    // Remember this lineup, so next time "+ Add Bot" brings the same bots back
+    const bots = (gameState?.players ?? [])
+      .filter(p => p.isBot)
+      .map(p => ({
+        name: p.name,
+        difficulty: p.difficulty ?? DEFAULT_BOT_DIFFICULTY,
+        personality: (p.personalityRandom || !p.personality ? 'random' : p.personality) as BotPersonalityChoice,
+      }));
+    saveLobbySetup({ bots }, BLIND_KEYS);
+    setSavedBots(bots);
     socket.emit('start_game', result => {
       if (!result.success) setLocalError(result.error ?? 'Failed to start game');
     });
   }
 
-  function handleAddBot(difficulty: BotDifficulty) {
-    socket.emit('add_bot', difficulty);
+  function handleAddBot(next: SavedBot | undefined) {
+    socket.emit('add_bot', next ?? DEFAULT_BOT_DIFFICULTY);
   }
 
   function handleRemoveBot(botId: string) {
@@ -156,12 +186,13 @@ export function MainMenu({ gameState, onLeave }: Props) {
     socket.emit('set_bot_difficulty', { botId, difficulty });
   }
 
-  function handleSetPersonality(botId: string, personality: BotPersonalityId) {
+  function handleSetPersonality(botId: string, personality: BotPersonalityChoice) {
     socket.emit('set_bot_personality', { botId, personality });
   }
 
   // ── Lobby screen ──────────────────────────────────────────────────────────
   if (inLobby && gameState) {
+    const nextBot = nextSavedBot(savedBots, gameState.players.map(p => p.name));
     return (
       <div className="menu-container">
         <h1 className="menu-title">Texas Hold'em</h1>
@@ -209,9 +240,10 @@ export function MainMenu({ gameState, onLeave }: Props) {
                 </div>
 
                 {/* Difficulty and personality (bots only), e.g. "Beginner TAG" */}
-                {p.isBot && p.personality && (() => {
+                {p.isBot && (() => {
                   const difficulty = BOT_DIFFICULTIES.find(d => d.id === (p.difficulty ?? DEFAULT_BOT_DIFFICULTY));
-                  const personality = PERSONALITIES.find(pers => pers.id === p.personality);
+                  const random = p.personalityRandom || !p.personality;
+                  const personality = random ? undefined : PERSONALITIES.find(pers => pers.id === p.personality);
                   return (
                     <div className="bot-selects">
                       <select
@@ -231,11 +263,12 @@ export function MainMenu({ gameState, onLeave }: Props) {
                       <select
                         className="personality-select"
                         aria-label="Personality"
-                        title={personality?.description}
-                        value={p.personality}
+                        title={personality?.description ?? RANDOM_DESCRIPTION}
+                        value={random ? 'random' : p.personality}
                         disabled={!isHost}
-                        onChange={e => handleSetPersonality(p.id, e.target.value as BotPersonalityId)}
+                        onChange={e => handleSetPersonality(p.id, e.target.value as BotPersonalityChoice)}
                       >
+                        <option value="random" title={RANDOM_DESCRIPTION}>Random</option>
                         {PERSONALITIES.map(pers => (
                           <option key={pers.id} value={pers.id} title={pers.description}>
                             {pers.name}
@@ -253,8 +286,12 @@ export function MainMenu({ gameState, onLeave }: Props) {
               Leave
             </button>
             {isHost && (
-              <button className="btn btn-secondary" onClick={() => handleAddBot(DEFAULT_BOT_DIFFICULTY)}>
-                + Add Bot
+              <button
+                className="btn btn-secondary"
+                onClick={() => handleAddBot(nextBot)}
+                title={nextBot ? `${nextBot.name} played with you last game` : undefined}
+              >
+                + Add {nextBot?.name ?? 'Bot'}
               </button>
             )}
             {isHost && (

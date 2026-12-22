@@ -62,6 +62,67 @@ describe('GameRoom — game over', () => {
 });
 
 describe('GameRoom — bots', () => {
+  it('names a bot as asked, unless the name is taken', () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'hard', 'Felix');
+    room.addBot(room.hostId, 'easy', 'felix'); // taken: gets a list name instead
+    room.addBot(room.hostId, 'easy', 'Host');  // taken by the host
+    const bots = room.getStateForPlayer(room.hostId).players.filter(p => p.isBot);
+    expect(bots[0]).toMatchObject({ name: 'Felix', difficulty: 'hard' });
+    const names = bots.map(b => b.name.toLowerCase());
+    expect(new Set(names).size).toBe(3);
+    expect(names).not.toContain('host');
+  });
+
+  it('deals a random personality in secret, and shows a chosen one', () => {
+    const { room, hostId, guestId } = twoHumans();
+    room.addBot(hostId, 'easy');                      // Random by default
+    room.addBot(hostId, 'easy', 'Felix', 'maniac');
+    const lobby = () => room.getStateForPlayer(guestId).players.filter(p => p.isBot);
+    expect(lobby()[0]).toMatchObject({ personalityRandom: true, personality: undefined });
+    expect(lobby()[1]).toMatchObject({ personalityRandom: false, personality: 'maniac' });
+    // The bot still has a real personality to play with
+    expect((room as any).players[2].personality).toBeTruthy();
+  });
+
+  it('reveals a random personality on the game-over screen', () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'easy');
+    room.startGame(room.hostId);
+    // The host shoves every hand until someone has every chip
+    for (let step = 0; step < 2000 && room.getPhase() !== 'finished'; step++) {
+      if (currentId(room) === room.hostId && room.getPhase() !== 'showdown') {
+        room.handleAction(room.hostId, { type: 'ALL_IN' });
+      }
+      vi.advanceTimersByTime(500);
+    }
+    expect(room.getPhase()).toBe('finished');
+    const bot = room.getStateForPlayer(room.hostId).players.find(p => p.isBot)!;
+    expect(bot).toMatchObject({ personalityRandom: true });
+    expect(bot.personality).toBeTruthy();
+  });
+
+  it('switches between Random and a chosen personality', () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'easy');
+    const bot = (room as any).players[1];
+    const botId = bot.id;
+    const dealt = bot.personality;
+    room.setBotPersonality(room.hostId, botId, 'random'); // already random: the same secret one
+    expect(bot.personality).toBe(dealt);
+    room.setBotPersonality(room.hostId, botId, 'nit');
+    expect(room.getStateForPlayer(room.hostId).players[1]).toMatchObject({ personality: 'nit', personalityRandom: false });
+    room.setBotPersonality(room.hostId, botId, 'random');
+    expect(room.getStateForPlayer(room.hostId).players[1]).toMatchObject({ personality: undefined, personalityRandom: true });
+  });
+
+  it('never gives two bots the same list name', () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', { ...OPTS, maxPlayers: 9 });
+    for (let i = 0; i < 8; i++) room.addBot(room.hostId, 'easy');
+    const names = room.getStateForPlayer(room.hostId).players.map(p => p.name);
+    expect(new Set(names).size).toBe(9);
+  });
+
   it('bots play their turns on a timer', () => {
     const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
     room.addBot(room.hostId, 'easy');

@@ -11,7 +11,7 @@ import type {
 } from '@poker/shared';
 import { RoomManager } from './RoomManager';
 import {
-  errorMessage, parseAction, parseDifficulty, parseId, parsePersonality, parsePlayerName,
+  errorMessage, parseAction, parseAddBot, parseDifficulty, parseId, parsePersonalityChoice, parsePlayerName,
   parsePreferences, parseRoomCode, parseRoomOptions, parseSeatCredentials,
 } from './validation';
 
@@ -126,8 +126,9 @@ io.on('connection', socket => {
     room.setPreferences(playerId, parsePreferences(prefs));
   }));
 
-  socket.on('add_bot', difficulty => seated(({ room, playerId }) => {
-    room.addBot(playerId, parseDifficulty(difficulty));
+  socket.on('add_bot', bot => seated(({ room, playerId }) => {
+    const { difficulty, name, personality } = parseAddBot(bot);
+    room.addBot(playerId, difficulty, name, personality);
   }));
 
   socket.on('remove_bot', botId => seated(({ room, playerId }) => {
@@ -139,7 +140,7 @@ io.on('connection', socket => {
   }));
 
   socket.on('set_bot_personality', data => seated(({ room, playerId }) => {
-    room.setBotPersonality(playerId, parseId(data?.botId, 'bot id'), parsePersonality(data?.personality));
+    room.setBotPersonality(playerId, parseId(data?.botId, 'bot id'), parsePersonalityChoice(data?.personality));
   }));
 
   socket.on('set_bot_difficulty', data => seated(({ room, playerId }) => {

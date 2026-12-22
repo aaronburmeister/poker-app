@@ -1,5 +1,5 @@
 import type {
-  GameState, PlayerAction, PlayerPreferences, RoomOptions, BotDifficulty, BotPersonalityId,
+  GameState, PlayerAction, PlayerPreferences, RoomOptions, BotDifficulty, BotPersonalityChoice,
 } from './types';
 
 export interface Ack {
@@ -45,15 +45,24 @@ export interface ClientToServerEvents {
 
   set_preferences: (prefs: PlayerPreferences) => void;
 
-  add_bot: (difficulty: BotDifficulty) => void;
+  /** A difficulty alone, or with a name (e.g. a bot remembered from the last game) */
+  add_bot: (bot: BotDifficulty | AddBotRequest) => void;
 
   remove_bot: (botId: string) => void;
 
   rename_bot: (data: { botId: string; name: string }) => void;
 
-  set_bot_personality: (data: { botId: string; personality: BotPersonalityId }) => void;
+  set_bot_personality: (data: { botId: string; personality: BotPersonalityChoice }) => void;
 
   set_bot_difficulty: (data: { botId: string; difficulty: BotDifficulty }) => void;
+}
+
+export interface AddBotRequest {
+  difficulty: BotDifficulty;
+  /** Used unless someone at the table already has it */
+  name?: string;
+  /** Defaults to Random */
+  personality?: BotPersonalityChoice;
 }
 
 export interface ServerToClientEvents {

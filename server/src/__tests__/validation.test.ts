@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseAction, parseDifficulty, parsePlayerName, parseRoomOptions, parsePreferences } from '../validation';
+import { parseAction, parseAddBot, parseDifficulty, parsePlayerName, parseRoomOptions, parsePreferences } from '../validation';
 
 const goodOptions = {
   maxPlayers: 6, smallBlind: 10, bigBlind: 20, startingChips: 1000,
@@ -11,6 +11,17 @@ describe('validation', () => {
     for (const d of ['easy', 'medium', 'hard']) expect(parseDifficulty(d)).toBe(d);
     expect(() => parseDifficulty('insane')).toThrow(/difficulty/);
     expect(() => parseDifficulty(undefined)).toThrow(/difficulty/);
+  });
+
+  it('add_bot takes a difficulty, or a difficulty with a name', () => {
+    expect(parseAddBot('hard')).toEqual({ difficulty: 'hard', personality: 'random' });
+    expect(parseAddBot({ difficulty: 'easy', name: '  Felix ' })).toEqual({ difficulty: 'easy', name: 'Felix', personality: 'random' });
+    expect(parseAddBot({ difficulty: 'easy', personality: 'nit' })).toEqual({ difficulty: 'easy', name: undefined, personality: 'nit' });
+    expect(parseAddBot({ difficulty: 'easy', personality: 'random' }).personality).toBe('random');
+    expect(() => parseAddBot({ difficulty: 'easy', personality: 'wizard' })).toThrow(/personality/);
+    expect(() => parseAddBot({ difficulty: 'insane', name: 'Felix' })).toThrow(/difficulty/);
+    expect(() => parseAddBot({ difficulty: 'easy', name: 'x'.repeat(40) })).toThrow(/Name/);
+    expect(() => parseAddBot(null)).toThrow(/difficulty/);
   });
 
   it('parseAction accepts well-formed actions and strips extra fields', () => {

@@ -46,6 +46,7 @@ poker/
         ├── layout/                   # Seat placement around the table; phone/desktop layout switch
         ├── learning/                 # Odds Assistant logic (advisor), position guide, hand review, stats, session, drills
         ├── settings.ts               # Settings (saved in localStorage)
+        ├── lobbyMemory.ts            # Your name, table setup and bots from last game (localStorage)
         ├── session.ts                # Seat credentials for reconnecting after a refresh
         └── socket.ts                 # Typed Socket.io client
 ```
@@ -82,11 +83,13 @@ npm run test:watch  # watch mode
 
 1. One player clicks **Create Game**, sets blinds and starting chips, and shares the 6-character room code.
 2. Other players click **Join Game** and enter the code.
-3. The host can add bots to fill empty seats, and set each bot's **difficulty** (Beginner, Intermediate, Expert: how well it plays) and **personality** (Nit, Calling Station, TAG, LAG, Maniac: what it likes to play), for example a Beginner TAG. Hover either menu for a description. Beginners give their hands away with their timing: quick when weak, slow before betting a strong hand.
+3. The host can add bots to fill empty seats, and set each bot's **difficulty** (Beginner, Intermediate, Expert: how well it plays) and **personality** (Nit, Calling Station, TAG, LAG, Maniac: what it likes to play), for example a Beginner TAG. Personality starts on **Random**: a secret one you have to read from how the bot plays, revealed when the game ends. Pick one when you want to practise against a particular style. Hover either menu for a description. Beginners give their hands away with their timing: quick when weak, slow before betting a strong hand.
 4. The host clicks **Start Game**.
 5. Play until one player has every chip; the host can then start a **Rematch**.
 
 It works on phones too, held either way. Phones get a compact table with large action buttons, and History and the guides move into the ☰ menu.
+
+The browser remembers your name, your table setup and the bots from your last game. Create and Join fill them back in, and in the lobby **+ Add Bot** brings back last game's bots by name, difficulty and personality setting ("+ Add Felix"). A Random bot stays Random, with a fresh secret personality.
 
 Refreshing the page or briefly losing connection keeps your seat. If you're away when it's your turn, the game checks or folds for you after 15 seconds.
 

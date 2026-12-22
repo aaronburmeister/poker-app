@@ -203,6 +203,7 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
   - Upright with 7–9 players, the board narrows (your cards don't) so the side seats fit beside it.
   - Bets that would land on the board move just above or below it (the table measures where the board is). In landscape, bets sit halfway to the pot.
   - Where a neighbour still crowds in, your seat is drawn on top.
+- [x] **The table fits the screen with the address bar showing.** The page used the phone's full height (`100vh`, measured with the bar hidden), so it was taller than the screen: it scrolled, the table sat lower with a gap above it, and the action bar was cut off. It now uses the visible height (`100dvh`).
 - [x] Keep Settings between sessions (localStorage) and add a close button to the modal.
 - [x] **Remember the lobby setup** (`client/src/lobbyMemory.ts`). Your name, the table setup (chips, max players, blinds, blind increases, speed) and the bot lineup (names, difficulty and personality setting, saved at Start) are kept in localStorage. Create and Join fill them in, and **+ Add Bot** brings back last game's bots in order ("+ Add Felix") before falling back to the name list. Bots never share a name with anyone at the table.
 - [x] **Random personality, the default.** A Random bot is dealt a secret personality: the lobby shows only "Random" (the server doesn't send the real one), and the game-over screen reveals it ("was secretly a Maniac"). It's kept through rematches. Choose a personality to practise against a particular style.

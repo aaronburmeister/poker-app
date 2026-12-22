@@ -15,7 +15,7 @@ import { SessionSummaryCard } from './SessionSummaryCard';
 import type { SessionData } from '../learning/sessionSummary';
 import { guideFor, type GuideId } from '../learning/positionGuide';
 import { glowFor, showdownWinnerIds, winningCardKeys } from '../learning/winningCards';
-import { DEFAULT_ASPECT, seatSpots } from '../layout/tableLayout';
+import { DEFAULT_ASPECT, seatSpots, type BoardBox } from '../layout/tableLayout';
 import { COMPACT_QUERY, PORTRAIT_QUERY, useMediaQuery } from '../layout/useMediaQuery';
 
 interface Props {
@@ -34,8 +34,11 @@ function totalPot(state: GameState): number {
   return state.pots.reduce((s, p) => s + p.amount, 0);
 }
 
-/** The element's width ÷ height, kept up to date as it resizes */
-function useAspect(ref: React.RefObject<HTMLElement | null>, fallback: number): number {
+/**
+ * The element's width ÷ height, kept up to date as it resizes. `layout` changes when the
+ * table is rebuilt (phone ↔ desktop), so the observer moves to the new element.
+ */
+function useAspect(ref: React.RefObject<HTMLElement | null>, fallback: number, layout: string): number {
   const [aspect, setAspect] = useState<number | null>(null);
   useEffect(() => {
     const el = ref.current;
@@ -46,8 +49,38 @@ function useAspect(ref: React.RefObject<HTMLElement | null>, fallback: number): 
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [ref, layout]);
   return aspect ?? fallback;
+}
+
+/** Room around the board for a bet chip, in pixels */
+const CHIP_MARGIN = { x: 18, y: 10 };
+
+/** Where the board sits on the felt (see BoardBox), kept up to date as either resizes */
+function useBoardBox(
+  feltRef: React.RefObject<HTMLElement | null>,
+  boardRef: React.RefObject<HTMLElement | null>,
+  layout: string,
+): BoardBox | undefined {
+  const [box, setBox] = useState<BoardBox>();
+  useEffect(() => {
+    const felt = feltRef.current, board = boardRef.current;
+    if (!felt || !board) return;
+    const measure = () => {
+      const fw = felt.clientWidth, fh = felt.clientHeight;
+      if (!fw || !fh) return;
+      // Rounded so small changes don't re-render the table
+      const round = (n: number) => Math.round(n * 2) / 2;
+      const hx = round(((board.offsetWidth / 2 + CHIP_MARGIN.x) / fw) * 100);
+      const hy = round(((board.offsetHeight / 2 + CHIP_MARGIN.y) / fh) * 100);
+      setBox(b => (b?.hx === hx && b?.hy === hy ? b : { hx, hy }));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(felt);
+    observer.observe(board);
+    return () => observer.disconnect();
+  }, [feltRef, boardRef, layout]);
+  return box;
 }
 
 function phaseName(state: GameState): string {
@@ -71,9 +104,13 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
 
   const feltRef = useRef<HTMLDivElement>(null);
   const shape = tall ? 'tall' : 'wide';
-  const aspect = useAspect(feltRef, DEFAULT_ASPECT[shape]);
+  const layout = compact ? 'compact' : 'desktop';
+  const aspect = useAspect(feltRef, DEFAULT_ASPECT[shape], layout);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const boardBox = useBoardBox(feltRef, boardRef, layout);
   const myIndex = state.players.findIndex(p => p.id === state.myPlayerId);
-  const spots = seatSpots(state.players.length, myIndex, shape, aspect);
+  // A landscape phone's felt is short, so bets sit further from their seats
+  const spots = seatSpots(state.players.length, myIndex, shape, aspect, boardBox, compact && !tall ? 0.5 : undefined);
   const pot = totalPot(state);
 
   const headsUp = state.players.length === 2;
@@ -121,7 +158,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
       ].filter(Boolean).join(' ')}
     >
       <div className="board-center">
-        <div className="community-cards">
+        <div className="community-cards" ref={boardRef}>
           {Array.from({ length: 5 }).map((_, i) => (
             <CardComponent
               key={i}
@@ -139,7 +176,12 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
       {state.players.map((player, i) => (
         <div
           key={player.id}
-          className="seat-wrapper"
+          // Left-hand seats put their badge on the left, out toward the rim
+          className={[
+            'seat-wrapper',
+            spots[i].seat.x < 45 ? 'seat-wrapper--left' : '',
+            player.id === state.myPlayerId ? 'seat-wrapper--self' : '',
+          ].filter(Boolean).join(' ')}
           style={{ left: `${spots[i].seat.x}%`, top: `${spots[i].seat.y}%` }}
         >
           <PlayerSeat
@@ -150,13 +192,15 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
             headsUp={headsUp}
             stats={settings.showStats ? state.playerStats?.[player.id] : undefined}
             onOpenStats={() => setStatsOpen(true)}
+            sideBet={compact && player.id === state.myPlayerId && player.bet > 0 ? player.bet : undefined}
             glowFor={card => glowFor(card, winKeys, winnerIds.has(player.id))}
           />
         </div>
       ))}
 
-      {/* Bets sit between each seat and the pot */}
-      {state.players.map((player, i) => player.bet > 0 && (
+      {/* Bets sit between each seat and the pot. On a phone, yours sits beside your name instead:
+          between you and the pot is where your big cards are. */}
+      {state.players.map((player, i) => player.bet > 0 && !(compact && player.id === state.myPlayerId) && (
         <div
           key={player.id}
           className="player-bet"

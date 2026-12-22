@@ -16,6 +16,15 @@ export interface SeatSpot {
   bet: Point;
 }
 
+/**
+ * Half the board's width and height, in percent of the table's width and height, with room
+ * for a bet chip added. The board is centred on the table.
+ */
+export interface BoardBox {
+  hx: number;
+  hy: number;
+}
+
 /** wide: the desktop and landscape oval. tall: a phone held upright. */
 export type TableShape = 'wide' | 'tall';
 
@@ -36,8 +45,8 @@ function boardBand(shape: TableShape, playerCount: number): number {
   return shape === 'tall' && playerCount <= 6 ? 18 : 0;
 }
 
-/** How far a bet sits from its seat toward the centre */
-const BET_PULL = 0.42;
+/** How far a bet sits from its seat toward the centre, unless told otherwise */
+export const BET_PULL = 0.42;
 
 const SAMPLES = 720;
 
@@ -72,13 +81,26 @@ function evenAngles(count: number, rx: number, ry: number, band: number): number
 }
 
 /**
+ * A bet that would land on the board moves to just above it (or below, for a seat below
+ * the middle), so chips never cover the cards. Side seats level with the board need this.
+ */
+function clearOfBoard(bet: Point, seat: Point, board: BoardBox | undefined): Point {
+  if (!board || Math.abs(bet.x - 50) >= board.hx || Math.abs(bet.y - 50) >= board.hy) return bet;
+  return { x: bet.x, y: 50 + (seat.y > 50 ? board.hy : -board.hy) };
+}
+
+/**
  * @param aspect the felt's width ÷ height, so seats are spaced evenly on screen
+ * @param board where the board sits, so bets stay off it (measured; omit if unknown)
+ * @param betPull how far each bet sits from its seat toward the centre (0–1)
  */
 export function seatSpots(
   playerCount: number,
   myIndex: number,
   shape: TableShape = 'wide',
   aspect: number = DEFAULT_ASPECT[shape],
+  board?: BoardBox,
+  betPull: number = BET_PULL,
 ): SeatSpot[] {
   const { rx, ry } = RADII[shape];
   const offset = myIndex >= 0 ? myIndex : 0;
@@ -89,7 +111,11 @@ export function seatSpots(
   return Array.from({ length: playerCount }, (_, i) => {
     const angle = angles[(i - offset + playerCount) % playerCount];
     const seat = { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) };
-    const bet = { x: seat.x + (cx - seat.x) * BET_PULL, y: seat.y + (cy - seat.y) * BET_PULL };
+    const bet = clearOfBoard(
+      { x: seat.x + (cx - seat.x) * betPull, y: seat.y + (cy - seat.y) * betPull },
+      seat,
+      board,
+    );
     return { seat, bet };
   });
 }

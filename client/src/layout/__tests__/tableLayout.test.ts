@@ -66,4 +66,32 @@ describe('seatSpots', () => {
     const middle = seatSpots(9, 0, 'tall', 0.7).filter(({ seat }) => Math.abs(seat.y - 50) < 18);
     expect(middle.length).toBeGreaterThan(0);
   });
+
+  it.each([7, 8, 9])('keeps every bet off the board (%i players, upright)', n => {
+    const board = { hx: 32, hy: 9 };
+    for (let me = 0; me < n; me++) {
+      for (const { seat, bet } of seatSpots(n, me, 'tall', 0.72, board)) {
+        const onBoard = Math.abs(bet.x - 50) < board.hx && Math.abs(bet.y - 50) < board.hy;
+        expect(onBoard).toBe(false);
+        // A moved bet goes to the side of the board its seat is on
+        if (Math.abs(bet.y - 50) === board.hy) expect(Math.sign(bet.y - 50)).toBe(seat.y > 50 ? 1 : -1);
+      }
+    }
+  });
+
+  it('only moves the bets that would land on the board', () => {
+    const plain = seatSpots(9, 0, 'tall', 0.72);
+    const kept = seatSpots(9, 0, 'tall', 0.72, { hx: 32, hy: 9 });
+    const moved = kept.filter((s, i) => s.bet.y !== plain[i].bet.y);
+    expect(moved.length).toBeGreaterThan(0);
+    expect(moved.length).toBeLessThan(9);
+    kept.forEach((s, i) => expect(s.seat).toEqual(plain[i].seat));
+  });
+
+  it('can pull bets further toward the pot', () => {
+    const near = seatSpots(2, 0, 'wide')[1];
+    const far = seatSpots(2, 0, 'wide', undefined, undefined, 0.5)[1];
+    expect(far.bet.y).toBeGreaterThan(near.bet.y); // the top seat's bet comes further down
+    expect(far.bet.y).toBeLessThan(50);
+  });
 });

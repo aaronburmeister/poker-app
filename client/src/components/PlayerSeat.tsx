@@ -14,6 +14,8 @@ interface Props {
   /** Session stats, shown as a HUD line when given */
   stats?: PlayerStats;
   onOpenStats?: () => void;
+  /** Your bet, shown just right of your name box (phones) */
+  sideBet?: number;
   /** Showdown highlight for each hole card */
   glowFor?: (card: Card | null) => CardGlow;
 }
@@ -56,7 +58,7 @@ function formatActionLabel(action: LastAction): string {
   }
 }
 
-export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp, stats, onOpenStats, glowFor }: Props) {
+export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp, stats, onOpenStats, sideBet, glowFor }: Props) {
   const isFolded = player.status === 'folded';
   const isAllIn = player.status === 'all-in';
   const isOut = player.status === 'sitting-out';
@@ -76,6 +78,12 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp,
       GUIDE_BY_ID[guideFor(position, headsUp)].summary
     : undefined;
 
+  const badge = position && (
+    <div className={`position-badge position-badge--${badgeVariant(position)}`} title={positionTip}>
+      {position}
+    </div>
+  );
+
   return (
     <div
       className={[
@@ -86,11 +94,8 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp,
         isOut ? 'player-seat--out' : '',
       ].filter(Boolean).join(' ')}
     >
-      {position && (
-        <div className={`position-badge position-badge--${badgeVariant(position)}`} title={positionTip}>
-          {position}
-        </div>
-      )}
+      {/* Your badge sits beside your name: the corner of your cards is where neighbours crowd in */}
+      {!isSelf && badge}
 
       <div className="player-cards">
         {player.cards.length === 0 ? (
@@ -106,6 +111,8 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp,
       </div>
 
       <div className="player-info">
+        {isSelf && badge}
+        {sideBet !== undefined && <div className="player-bet player-bet--side">{fmtChips(sideBet)}</div>}
         <div className="player-name">
           {player.name}
           {player.isBot && <span className="bot-tag"> 🤖</span>}

@@ -197,6 +197,12 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 - [x] **Highlight the winning hand (5b).** At a showdown the winning five cards (`WinnerInfo.cards`) glow and lift, on the board and in the winner's hand, kickers included. Board cards and winner's hole cards that didn't play fade back. Losing hands stay as they are, so you can compare them. Split and side pots light up every winner's five. A hand won by folds highlights nothing.
 - [x] **Longer pause after a showdown (5b).** 7 seconds to read the revealed hands (`showdownDelayMs`), versus 4 seconds when everyone folds. Possible next step: a Next hand button when you're the only human.
 - [x] **Results clear of the cards on phones (5b).** On a phone in either orientation, the winner line goes in the dock instead of under the board, where it covered the lower seats' revealed hands.
+- [x] **Nothing overlaps on small phones.** Checked by measuring every seat's badge, name box, cards and bet against every other seat and the board, at 360–430 px wide, 844×390 landscape and desktop, with 2–9 players:
+  - Your position badge sits left of your name box, and on a phone your bet sits right of it. Between you and the pot is where your big cards are, and the corner of your cards is where neighbours crowd in.
+  - Seats on the left of the table put their badge on the outer corner, away from the board.
+  - Upright with 7–9 players, the board narrows (your cards don't) so the side seats fit beside it.
+  - Bets that would land on the board move just above or below it (the table measures where the board is). In landscape, bets sit halfway to the pot.
+  - Where a neighbour still crowds in, your seat is drawn on top.
 - [x] Keep Settings between sessions (localStorage) and add a close button to the modal.
 - [x] **Remember the lobby setup** (`client/src/lobbyMemory.ts`). Your name, the table setup (chips, max players, blinds, blind increases, speed) and the bot lineup (names, difficulty and personality setting, saved at Start) are kept in localStorage. Create and Join fill them in, and **+ Add Bot** brings back last game's bots in order ("+ Add Felix") before falling back to the name list. Bots never share a name with anyone at the table.
 - [x] **Random personality, the default.** A Random bot is dealt a secret personality: the lobby shows only "Random" (the server doesn't send the real one), and the game-over screen reveals it ("was secretly a Maniac"). It's kept through rematches. Choose a personality to practise against a particular style.

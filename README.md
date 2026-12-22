@@ -31,7 +31,7 @@ poker/
     └── src/
         ├── components/
         │   ├── MainMenu.tsx          # Home, Create, Join, and Lobby screens
-        │   ├── PokerTable.tsx        # Main game view
+        │   ├── PokerTable.tsx        # Main game view (desktop and phone layouts)
         │   ├── GameOver.tsx          # Final standings and rematch
         │   ├── CardComponent.tsx     # Individual card rendering (with flip animation)
         │   ├── PlayerSeat.tsx        # Per-player area with cards, chips, badges
@@ -42,6 +42,7 @@ poker/
         │   ├── PositionGuide.tsx     # Position Guide modal
         │   ├── RangeChart.tsx        # 13×13 starting-hand chart
         │   └── SettingsModal.tsx     # Learning tools toggles
+        ├── layout/                   # Seat placement around the table; phone/desktop layout switch
         ├── learning/                 # Odds Assistant logic (advisor), position guide, hand review, stats, session, drills
         ├── settings.ts               # Settings (saved in localStorage)
         ├── session.ts                # Seat credentials for reconnecting after a refresh
@@ -84,6 +85,8 @@ npm run test:watch  # watch mode
 4. The host clicks **Start Game**.
 5. Play until one player has every chip; the host can then start a **Rematch**.
 
+It works on phones too, held either way. Phones get a compact table with large action buttons, and History and the guides move into the ☰ menu.
+
 Refreshing the page or briefly losing connection keeps your seat. If you're away when it's your turn, the game checks or folds for you after 15 seconds.
 
 ### Learning tools
@@ -93,8 +96,8 @@ Refreshing the page or briefly losing connection keeps your seat. If you're away
 At the table, open **Settings** (⚙):
 
 - **Odds Assistant** shows pot odds, outs, equity estimates and a recommended action on your turn.
-- **Position Guide** (bottom-right) explains how to play each seat, with an opening-range chart for each position. Every seat shows its position badge; hover it for a tip.
-- **Player Stats** (bottom-right, or click a seat's stats): each player's VPIP, PFR, aggression and showdown rate over the session, with a guide to reading a player's style from them and how to play against each style. During play you make the reads yourself. The game-over screen shows the app's read on everyone, next to each bot's actual label. Stats carry over through rematches. Can be turned off in Settings.
+- **Position Guide** (bottom-right, or the ☰ menu on a phone) explains how to play each seat, with an opening-range chart for each position. Every seat shows its position badge; hover it for a tip.
+- **Player Stats** (bottom-right or the ☰ menu, or click a seat's stats): each player's VPIP, PFR, aggression and showdown rate over the session, with a guide to reading a player's style from them and how to play against each style. During play you make the reads yourself. The game-over screen shows the app's read on everyone, next to each bot's actual label. Stats carry over through rematches. Can be turned off in Settings.
 - **Session summary** (the **Session** button, and the game-over screen): your compliance score (how often you matched the Odds Assistant), win rate in big blinds per 100 hands, hands and games won, and how you do when you follow the advice versus when you don't. Plus a title for your session, from *The Professor* to *Lucker Dog*.
 - **Hand review**: open a hand in **History** to see your hole cards, your seat, and each of your decisions next to what the Odds Assistant would have done, and why. This works even with the Odds Assistant switched off.
 - **Reveal all hands** shows every player's cards when a hand ends, including folded hands, so you can see what your opponents were playing. This is on by default; turn it off for standard poker rules.

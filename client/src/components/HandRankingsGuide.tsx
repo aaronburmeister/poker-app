@@ -80,6 +80,32 @@ const HANDS: HandExample[] = [
   },
 ];
 
+export function HandRankingsModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="rankings-overlay" onClick={onClose}>
+      <div className="rankings-modal" onClick={e => e.stopPropagation()}>
+        <div className="rankings-header">
+          <span className="rankings-title">Hand Rankings</span>
+          <button className="rankings-close" onClick={onClose} aria-label="Close hand rankings">✕</button>
+        </div>
+        <div className="rankings-list">
+          {HANDS.map((hand, rank) => (
+            <div key={hand.name} className="rankings-row">
+              <span className="rankings-rank">#{rank + 1}</span>
+              <span className="rankings-name">{hand.name}</span>
+              <div className="rankings-cards">
+                {hand.cards.map((card, i) => (
+                  <CardComponent key={i} card={card} small />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function HandRankingsGuide() {
   const [open, setOpen] = useState(false);
 
@@ -88,30 +114,7 @@ export function HandRankingsGuide() {
       <button className="rankings-btn" onClick={() => setOpen(true)}>
         Hand Rankings
       </button>
-
-      {open && (
-        <div className="rankings-overlay" onClick={() => setOpen(false)}>
-          <div className="rankings-modal" onClick={e => e.stopPropagation()}>
-            <div className="rankings-header">
-              <span className="rankings-title">Hand Rankings</span>
-              <button className="rankings-close" onClick={() => setOpen(false)}>✕</button>
-            </div>
-            <div className="rankings-list">
-              {HANDS.map((hand, rank) => (
-                <div key={hand.name} className="rankings-row">
-                  <span className="rankings-rank">#{rank + 1}</span>
-                  <span className="rankings-name">{hand.name}</span>
-                  <div className="rankings-cards">
-                    {hand.cards.map((card, i) => (
-                      <CardComponent key={i} card={card} small />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {open && <HandRankingsModal onClose={() => setOpen(false)} />}
     </>
   );
 }

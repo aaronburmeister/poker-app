@@ -28,12 +28,16 @@ interface Props {
   state: GameState;
   /** Open the Position Guide at a section */
   onOpenPositionGuide?: (id: GuideId) => void;
+  /** Phones: a one-line summary that expands into the full panel */
+  compact?: boolean;
+  expanded?: boolean;
+  onToggle?: () => void;
 }
 
 function fmtChips(n: number) { return n.toLocaleString(); }
 function pct(n: number) { return `${Math.round(n)}%`; }
 
-export function OddsPanel({ state, onOpenPositionGuide }: Props) {
+export function OddsPanel({ state, ...rest }: Props) {
   if (!state.isMyTurn) return null;
 
   const me = state.players.find(p => p.id === state.myPlayerId);
@@ -42,15 +46,14 @@ export function OddsPanel({ state, onOpenPositionGuide }: Props) {
   const myCards = me.cards.filter((c): c is Card => c !== null);
   if (myCards.length < 2) return null;
 
-  return <OddsPanelBody state={state} me={me} myCards={myCards} onOpenPositionGuide={onOpenPositionGuide} />;
+  return <OddsPanelBody state={state} me={me} myCards={myCards} {...rest} />;
 }
 
 // Hooks live here, below the early returns above, so they run on every render of this component
-function OddsPanelBody({ state, me, myCards, onOpenPositionGuide }: {
+function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expanded, onToggle }: Omit<Props, 'state'> & {
   state: GameState;
   me: PlayerState;
   myCards: Card[];
-  onOpenPositionGuide?: (id: GuideId) => void;
 }) {
   const {
     callAmount, potAfterCall, potOddsPct, impliedChips, cardsToRiver, isPreflop, onRiver,
@@ -77,7 +80,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide }: {
     `poker strategy why ${recommendation.action.toLowerCase()} ${handContext} ${phase} ${position ? POSITION_NAMES[position].toLowerCase() : ''}`.trim()
   )}`;
 
-  return (
+  const panel = (
     <div className="odds-panel">
       <div className="odds-title">Odds Assistant</div>
 
@@ -258,6 +261,26 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide }: {
           ))}
         </div>
       )}
+    </div>
+  );
+  if (!compact) return panel;
+
+  const showEquity = isPreflop || !onRiver;
+  return (
+    <div className="odds-compact">
+      {expanded && panel}
+      <button className="odds-strip" onClick={onToggle} aria-expanded={expanded}>
+        <span className="odds-strip-label">Assistant</span>
+        <span className="odds-action" style={{ color: ACTION_COLOR[recommendation.action] }}>
+          {recommendation.action}
+        </span>
+        <span className="odds-strip-numbers">
+          {showEquity && `~${pct(adjustedEquityPct)} equity`}
+          {showEquity && callAmount > 0 && ' · '}
+          {callAmount > 0 && `need ${pct(potOddsPct)}`}
+        </span>
+        <span className="odds-strip-hint">{expanded ? 'Hide ▾' : 'Details ▴'}</span>
+      </button>
     </div>
   );
 }

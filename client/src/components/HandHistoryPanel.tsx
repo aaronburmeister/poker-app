@@ -285,6 +285,20 @@ function HandEntry({ hand }: { hand: CompletedHand }) {
   );
 }
 
+/** Completed hands, newest first */
+export function HandHistoryList({ history }: Props) {
+  return (
+    <div className="hh-list">
+      {history.length === 0 && (
+        <div className="hh-empty">No hands completed yet.</div>
+      )}
+      {history.map(hand => (
+        <HandEntry key={hand.handNumber} hand={hand} />
+      ))}
+    </div>
+  );
+}
+
 export function HandHistoryPanel({ history }: Props) {
   const [open, setOpen] = useState(false);
 
@@ -294,16 +308,7 @@ export function HandHistoryPanel({ history }: Props) {
         📋 History {history.length > 0 && `(${history.length})`}
       </button>
 
-      {open && (
-        <div className="hh-list">
-          {history.length === 0 && (
-            <div className="hh-empty">No hands completed yet.</div>
-          )}
-          {history.map(hand => (
-            <HandEntry key={hand.handNumber} hand={hand} />
-          ))}
-        </div>
-      )}
+      {open && <HandHistoryList history={history} />}
     </div>
   );
 }

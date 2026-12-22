@@ -175,11 +175,10 @@ Head-to-head over 4,000 hands, with reads off and then on: TAG vs Maniac went fr
 
 ## Phase 5 — Table feel: animations & polish
 
-The card flip, the hero seat and the phone layout are in. Next:
+The card flip, the hero seat, the phone layout and the winning-hand highlight are in. Next:
 
 - [ ] **Dealing animation**: hole cards fly from the dealer to each seat at the start of a hand.
 - [ ] **Chip movement**: bets slide from a seat into the pot, and the pot slides to the winner at showdown.
-- [ ] **Highlight the winning hand.** `WinnerInfo.cards` is already computed on the server but never displayed. Light up the five winning cards and dim the rest.
 - [ ] **Pace the all-in runout**: reveal flop → turn → river with a pause between each, instead of all five cards at once.
 - [ ] **Turn timer ring** around the active player's seat. It pairs with auto-fold (Phase 1).
 - [ ] **A real 3D flip** with front and back faces. Today only the face rotates in. Also stagger the flip delay within each street: the turn card currently waits 300 ms because it's index 3.
@@ -190,8 +189,11 @@ The card flip, the hero seat and the phone layout are in. Next:
   - **Top bar:** Settings, the hand and blinds, and a ☰ menu holding History, Session, Player Stats, Position Guide and Hand Rankings.
   - **Table:** fills the middle. Held upright, it becomes a tall oval, and up to six players no seat sits beside the board.
   - **Dock:** large action buttons at the bottom (a column on the right in landscape), plus a one-line Odds Assistant that expands into the full panel.
-  - **Cards come first:** they scale with the table and may cover the felt. Board cards and yours are about a sixth of the table's width; opponents' face-down cards shrink to markers, and their shown cards are three-quarters size. At showdown, folded hands that are revealed are dimmed less so you can read them. In landscape, the result goes in the button column, clear of your cards.
+  - **Cards come first:** they scale with the table and may cover the felt. Board cards and yours are about a sixth of the table's width; opponents' face-down cards shrink to markers, and their shown cards are three-quarters size. At showdown, folded hands that are revealed are dimmed less so you can read them. The result goes in the dock, clear of the revealed hands (5b).
   - **Checked:** at 360–393 px wide and 844×390 landscape, with 4, 6 and 9 players, at showdown and in every menu and modal.
+- [x] **Highlight the winning hand (5b).** At a showdown the winning five cards (`WinnerInfo.cards`) glow and lift, on the board and in the winner's hand, kickers included. Board cards and winner's hole cards that didn't play fade back. Losing hands stay as they are, so you can compare them. Split and side pots light up every winner's five. A hand won by folds highlights nothing.
+- [x] **Longer pause after a showdown (5b).** 7 seconds to read the revealed hands (`showdownDelayMs`), versus 4 seconds when everyone folds. Possible next step: a Next hand button when you're the only human.
+- [x] **Results clear of the cards on phones (5b).** On a phone in either orientation, the winner line goes in the dock instead of under the board, where it covered the lower seats' revealed hands.
 - [x] Keep Settings between sessions (localStorage) and add a close button to the modal.
 - [ ] Keyboard shortcuts at the table (F / C / R), like the drills. (Raise presets moved to Phase 3, Action panel.)
 

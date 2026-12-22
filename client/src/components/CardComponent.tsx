@@ -1,11 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Card, Rank } from '@poker/shared';
+import type { CardGlow } from '../learning/winningCards';
 
 interface Props {
   card: Card | null;
   faceDown?: boolean;
   small?: boolean;
   animDelay?: number;
+  /** At showdown: part of the winning five, or a card that didn't play */
+  glow?: CardGlow;
 }
 
 const SUIT_SYMBOL: Record<string, string> = {
@@ -21,7 +24,7 @@ function displayRank(rank: Rank): string {
   return rank === 'T' ? '10' : rank;
 }
 
-export function CardComponent({ card, faceDown, small, animDelay = 0 }: Props) {
+export function CardComponent({ card, faceDown, small, animDelay = 0, glow }: Props) {
   const [flipping, setFlipping] = useState(false);
   const prevFaceDown = useRef(faceDown);
 
@@ -42,7 +45,7 @@ export function CardComponent({ card, faceDown, small, animDelay = 0 }: Props) {
 
   return (
     <div
-      className={`card card-face ${red ? 'card-red' : 'card-black'} ${small ? 'card-small' : ''} ${flipping ? 'card-flip-in' : ''}`}
+      className={`card card-face ${red ? 'card-red' : 'card-black'} ${small ? 'card-small' : ''} ${flipping ? 'card-flip-in' : ''} ${glow ? `card--${glow}` : ''}`}
       style={flipping ? { animationDelay: `${animDelay}ms` } : undefined}
       onAnimationEnd={() => setFlipping(false)}
     >

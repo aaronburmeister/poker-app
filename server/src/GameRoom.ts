@@ -29,8 +29,10 @@ export interface RoomTiming {
    * Also the pause before a bot whose decision failed checks or folds.
    */
   botDelayMs: number;
-  /** Pause after a hand ends before the next one is dealt */
+  /** Pause after a hand everyone else folded before the next one is dealt */
   nextHandDelayMs: number;
+  /** Longer pause after a showdown, to read the revealed hands and the winning five */
+  showdownDelayMs: number;
   /** How long a disconnected player's turn waits for them before auto check/fold */
   disconnectGraceMs: number;
   /** Delay before auto-acting for a player already marked away */
@@ -40,6 +42,7 @@ export interface RoomTiming {
 export const DEFAULT_TIMING: RoomTiming = {
   botDelayMs: 1200,
   nextHandDelayMs: 4000,
+  showdownDelayMs: 7000,
   disconnectGraceMs: 15_000,
   awayActDelayMs: 1000,
 };
@@ -433,7 +436,7 @@ export class GameRoom {
       this.settleHand();
       this.beginHand();
       this.changed();
-    }, this.timing.nextHandDelayMs);
+    }, this.engine?.wentToShowdown() ? this.timing.showdownDelayMs : this.timing.nextHandDelayMs);
   }
 
   /** Copy the finished hand's results back to the room */

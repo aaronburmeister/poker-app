@@ -2,6 +2,7 @@ import type { Card, GameState, PlayerAction, PlayerState } from '@poker/shared';
 import { raiseTo } from './actions';
 import { hasDraw } from './draws';
 import { estimateEquityVsCombos } from './equity';
+import { modelsFor, NEUTRAL } from './opponentModel';
 import type { PostflopProfile } from './profiles';
 import { opponentCombos, readHand } from './reads';
 
@@ -10,6 +11,10 @@ import { opponentCombos, readHand } from './reads';
  * range (see reads.ts), so a pair on the board isn't mistaken for top pair, draws count,
  * and more opponents mean less equity. Every call is priced against the pot odds, bluffs
  * only ever bet or raise, and whether to bluff is decided once per hand.
+ *
+ * Bots adjust to the players in the pot from their session stats: no bluffs and thinner
+ * value bets against players who call everything, more bluffs against tight, passive
+ * ones, and more traps against aggressive ones.
  */
 
 /** Decided once per hand, so a bluff on the flop is followed through */
@@ -18,11 +23,25 @@ export interface HandPlan {
   bluff: boolean;
   /** Bluff even with two opponents (never with three or more) */
   bluffMultiway: boolean;
+  /** Bluff if everyone in the pot is tight and passive (folds too much), even without `bluff` */
+  bluffVsTight: boolean;
 }
 
 export function rollPlan(profile: PostflopProfile): HandPlan {
-  return { bluff: Math.random() < profile.bluff, bluffMultiway: Math.random() < 0.35 };
+  const roll = Math.random();
+  return {
+    bluff: roll < profile.bluff,
+    bluffMultiway: Math.random() < 0.35,
+    bluffVsTight: roll < Math.min(0.9, profile.bluff * 2.5),
+  };
 }
+
+/** Someone who reaches showdown this much more often than a solid player won't fold to a bluff */
+const STICKY = 1.4;
+/** Players this much tighter than solid, and no more aggressive, fold too often */
+const TIGHT = 0.75;
+/** Against a player this aggressive, let them bluff into a strong hand */
+const AGGRESSIVE = 1.6;
 
 export function decidePostflop(
   state: GameState, me: PlayerState, cards: Card[], profile: PostflopProfile, plan: HandPlan,
@@ -32,8 +51,13 @@ export function decidePostflop(
   const toCall = Math.min(state.currentBet - me.bet, me.chips);
   if (opponents.length === 0) return toCall > 0 ? { type: 'CALL' } : { type: 'CHECK' };
 
-  const read = readHand(state);
-  const ranges = opponents.map(o => opponentCombos(state, o.id, read, cards));
+  const models = modelsFor(state);
+  const read = readHand(state, models);
+  const ranges = opponents.map(o => opponentCombos(state, o.id, read, cards, models.get(o.id)));
+  const them = opponents.map(o => models.get(o.id) ?? NEUTRAL);
+  const stickiest = Math.max(...them.map(m => m.sticky));
+  const allTight = them.every(m => m.loose <= TIGHT && m.aggression <= 1);
+  const maniacInPot = them.some(m => m.aggression >= AGGRESSIVE);
   const equity = estimateEquityVsCombos(cards, board, ranges, 400);
   const n = opponents.length;
   const share = equity * (n + 1);
@@ -49,15 +73,19 @@ export function decidePostflop(
   // ── Checked to us ──────────────────────────────────────────────────────────
   if (toCall <= 0) {
     if (!mayRaise) return { type: 'CHECK' };
-    const valueLine = profile.valueBet + 0.1 * (n - 1);
+    // Bet thinner for value into players who call too much
+    const valueLine = profile.valueBet + 0.1 * (n - 1) - Math.min(0.2, Math.max(0, 0.25 * (stickiest - 1)));
     if (share >= valueLine) {
-      if (share >= valueLine + 0.3 && Math.random() < profile.slowplay) return { type: 'CHECK' };
+      const slowplay = profile.slowplay + (maniacInPot ? 0.2 : 0);
+      if (share >= valueLine + 0.3 && Math.random() < slowplay) return { type: 'CHECK' };
       return bet();
     }
     const bluffable = n === 1 || (n === 2 && plan.bluffMultiway);
     if (bluffable && draw && Math.random() < profile.semiBluff) return bet();
-    // Barrel the plan, but on the river check hands that might win a showdown
-    if (bluffable && plan.bluff && (!river || share < 0.6)) return bet();
+    // Barrel the plan, but on the river check hands that might win a showdown. Never
+    // bluff with nothing into someone who won't fold.
+    const bluffing = allTight ? plan.bluffVsTight : plan.bluff;
+    if (bluffable && bluffing && stickiest < STICKY && (!river || share < 0.6)) return bet();
     return { type: 'CHECK' };
   }
 
@@ -71,7 +99,8 @@ export function decidePostflop(
   // Each re-raise on a street needs a stronger hand, so raising wars stop
   const raiseLine = profile.valueRaise + 0.15 * Math.max(0, read.streetRaises - 1);
   if (mayRaise && share >= raiseLine) {
-    if (!river && Math.random() < profile.slowplay) return { type: 'CALL' };
+    const slowplay = profile.slowplay + (maniacInPot ? 0.2 : 0);
+    if (!river && Math.random() < slowplay) return { type: 'CALL' };
     return reraise();
   }
   // Semi-bluff raise: heads-up, a strong draw, against a single bet

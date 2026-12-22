@@ -29,7 +29,10 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** Play `hands` hands, resetting stacks each hand (cash-game style), and total the stats */
+/**
+ * Play `hands` hands, resetting stacks each hand (cash-game style), and total the stats.
+ * As in a real room, bots see everyone's stats so far and adjust to them.
+ */
 function simulate(lineup: BotPersonalityId[], hands: number): Map<BotPersonalityId, PlayerStats> {
   const bot = new BotPlayer();
   const ids = lineup.map((p, i) => `${p}#${i}`);
@@ -46,7 +49,9 @@ function simulate(lineup: BotPersonalityId[], hands: number): Map<BotPersonality
     for (let guard = 0; guard < 200 && engine.getCurrentPlayerId(); guard++) {
       const id = engine.getCurrentPlayerId()!;
       const personality = id.split('#')[0] as BotPersonalityId;
-      engine.handleAction(id, bot.decide(engine.getStateForPlayer(id), id, personality));
+      const state = engine.getStateForPlayer(id);
+      state.playerStats = Object.fromEntries(totals);
+      engine.handleAction(id, bot.decide(state, id, personality));
     }
     const tally = tallyHand(engine.getHandLog(), engine.getDealtInIds());
     for (const [id, s] of Object.entries(tally)) totals.set(id, addStats(totals.get(id)!, s));

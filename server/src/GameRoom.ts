@@ -359,8 +359,9 @@ export class GameRoom {
     const engine = this.engine!;
     const player = this.players.find(p => p.id === botId);
     try {
-      // Decide at the moment of acting, from the current state
-      const state = engine.getStateForPlayer(botId);
+      // Decide at the moment of acting, from the current state. It includes everyone's
+      // session stats, which bots use to read their opponents (the same numbers as the HUD).
+      const state = this.getStateForPlayer(botId);
       const action = this.bot.decide(state, botId, player?.personality ?? 'tag');
       engine.handleAction(botId, action);
     } catch (err) {

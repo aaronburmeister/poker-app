@@ -109,7 +109,7 @@ Split into four parts, one PR each:
 
 - **4a. Preflop** ✅: range-based decisions by seat, realistic sizing, push-or-fold when short, and big calls priced with equity.
 - **4b. After the flop** ✅: real hand strength, equity-priced calls, bluffs only with bets, one plan per hand.
-- **4c. Bots read the HUD**: adjust to each opponent's stats and bet sizes.
+- **4c. Bots read the HUD** ✅: adjust to each opponent's stats and bet sizes.
 - **4d. Feel**: difficulty levels and human-like timing.
 
 ### Preflop (4a) ✅
@@ -134,7 +134,7 @@ Calling ranges in the big blind, 50 BB deep, against a button raise (the table b
 
 ### After the flop (4b) ✅
 - [x] **Real hand strength.** Strength is Monte Carlo equity against each opponent's likely range, so a pair on the board isn't mistaken for top pair, draws count, and each extra opponent lowers it. Bots compare it with their fair share of the pot (50% heads-up, 33% three-way).
-- [x] **Reading the betting** (`server/src/bot/reads.ts`). Each opponent starts with a preflop range from how they entered the pot, then every bet, raise and call narrows it on the board as it was then. Bigger bets keep only stronger hands, but draws and a quarter of the weaker hands stay in as possible bluffs. Everyone is read the same way for now (per-opponent reads are 4c).
+- [x] **Reading the betting** (`server/src/bot/reads.ts`). Each opponent starts with a preflop range from how they entered the pot, then every bet, raise and call narrows it on the board as it was then. Bigger bets keep only stronger hands, but draws and a quarter of the weaker hands stay in as possible bluffs. With 4c, each opponent's stats adjust these reads.
 - [x] **Price every call.** Every call compares equity with the pot odds. With cards to come, equity counts for a little less (later bets can push a hand off). Loose callers tighten toward the true price as a call risks more of their stack.
 - [x] **Only bluff with bets, never with calls.** Bluffs are bets on air or strong draws (semi-bluffs). Nobody calls a river bet with nothing.
 - [x] **Commit to a plan for the whole hand.** Whether to bluff is decided once per hand, so a bot that bets the flop with air keeps betting the turn.
@@ -144,9 +144,15 @@ Calling ranges in the big blind, 50 BB deep, against a button raise (the table b
 
 Over 6,000 hands at a 6-handed table of all five personalities, the TAG is the most consistent winner, the Calling Station and Maniac lose on average, and every style still reads as itself in the HUD (12 of 12 seeds; postflop AF roughly Nit 0.7, Calling Station 0.4, TAG 3, LAG 2.3, Maniac 10). Before this, the Maniac won about 40 BB/100 and the Calling Station about 30 because nobody priced their bets.
 
-### Bots read the HUD (4c)
-- [ ] **Adjust to opponents.** Session stats are on the server, so bots could adjust to opponents: steal more from Nits, value bet Calling Stations, call Maniacs down lighter.
-- [ ] **Per-opponent bet-size reads.** A Maniac's shove is far wider than a Nit's, so calling a Maniac lighter is *correct*. That's a good lesson for learners to see. Today every raise is read with the same assumed range.
+### Bots read the HUD (4c) ✅
+Bots read every player, humans included, from the same session stats the HUD shows (VPIP, PFR, AF, WTSD). They never see personality settings. Each stat becomes a factor against a solid regular (`server/src/bot/opponentModel.ts`). Small samples count for little: 30 hands gives half weight, so early reads don't swing play and the read firms up as hands go by.
+
+- [x] **Per-opponent ranges.** A raise from someone who raises a lot, or a call from someone who plays a lot, is read as a wider range. An aggressive player's bets are read with more bluffs in them, and a sticky player's calls with more weak hands.
+- [x] **Call Maniacs down lighter.** With middle pair facing a river bet, a TAG calls a Maniac and folds to a Nit.
+- [x] **Value bet Calling Stations, and don't bluff them.** Bots bet thinner for value into sticky players, and never bluff them with air.
+- [x] **Steal from Nits.** Opening ranges widen when the players left to act are tight, and narrow a little when they defend a lot. Bots also bluff tight, passive players more, and trap aggressive ones more.
+
+Head-to-head over 4,000 hands, with reads off and then on: TAG vs Maniac went from about −85 to about +8 BB/100 for the TAG, LAG vs Maniac from about −115 to about 0, and every style now beats a Calling Station by much more. At a full table the Maniac does well again, by running over the Nit and the Calling Station, which is the textbook result. All five styles still read as themselves (12 of 12 seeds).
 
 ### Feel (4d)
 - [ ] **Difficulty levels.** The `BotDifficulty` type exists but only has `'easy'`. Personality and difficulty could be separate settings.

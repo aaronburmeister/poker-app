@@ -7,11 +7,8 @@ import { BotPlayer } from '../BotPlayer';
 /**
  * Bot style harness: let the bots play each other, then check that the opponent HUD
  * reads each personality as the style it's named after. Seeded, so it's deterministic.
- *
- * TAG and LAG currently play far looser and more passively than their labels (they call
- * much too often — see ROADMAP Phase 4), so those are marked as known failures. When the
- * bots are retuned and those reads come out right, `it.fails` will start failing: switch
- * them to `it`.
+ * 6-handed at 50 big blinds the bots play roughly (VPIP / PFR): Nit 9/2, Calling Station
+ * 39/3, TAG 20/15, LAG 34/27, Maniac 61/47.
  */
 
 const OPTS: RoomOptions = {
@@ -74,15 +71,7 @@ describe('bot personalities, as read by the opponent HUD (6-handed)', () => {
   });
   afterAll(() => { vi.restoreAllMocks(); });
 
-  it.each<BotPersonalityId>(['nit', 'calling_station', 'maniac'])('%s plays like a %s', p => {
+  it.each<BotPersonalityId>(['nit', 'calling_station', 'tag', 'lag', 'maniac'])('%s plays like a %s', p => {
     expect(readStyle(stats.get(p)!)).toBe(p);
-  });
-
-  it.fails('tag plays like a tag (Phase 4: currently loose-passive)', () => {
-    expect(readStyle(stats.get('tag')!)).toBe('tag');
-  });
-
-  it.fails('lag plays like a lag (Phase 4: currently loose-passive)', () => {
-    expect(readStyle(stats.get('lag')!)).toBe('lag');
   });
 });

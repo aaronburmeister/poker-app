@@ -74,46 +74,82 @@ The guide text lives in `client/src/learning/positionGuide.ts`. The charts are i
 
 ## Phase 3 — Smarter Odds Assistant
 
+Includes feedback from a Gemini review (December 2026), mostly about the implied-odds maths.
+
+### Advice
 - [ ] **Monte Carlo equity** in a Web Worker, against random hands or a range estimated from the action. It replaces both the fixed made-hand equity table and the rule-of-2/4 estimate for draws. The panel already enumerates every runout for the hand distribution, so the building blocks are there.
 - [ ] **Count raises from the action log** instead of guessing from `currentBet / BB`. A standard 3-bet (about 7.5 BB) is classified as an open raise today, so the 3-bet advice almost never triggers.
 - [ ] **Isolate limpers.** Pots where everyone folded to you now use the position charts (Phase 2). After one or more limps, "Strong" hands are still told to call. Raise to isolate instead (the sizing already adds 1 BB per limper).
-- [ ] **Base implied odds and stack depth on the effective stack.** "Up to X more at stake" currently adds up every opponent's whole stack, even though you can never win more than your own stack from each of them.
+- [ ] **Real implied-odds maths.** Today the panel only says "Up to X more at stake if you hit", and X adds up every opponent's whole stack, even though you can never win more than your own stack from each of them.
+  - **The standard calculation:** when your equity *e* is short of the price, you need to win roughly *W* ≥ call ÷ *e* − (pot + call) more on later streets when you hit, for the call to pay.
+  - **Shown in the panel:** e.g. "To make this call worthwhile you need to win about 340 more when you hit; the effective stack behind is 900."
+  - **Effective stacks:** cap the opponents' chips (and the deep-stack logic) at the effective stack, the smaller of yours and theirs.
+  - **Reverse implied odds:** discount hands that hit but are often second best (weak kickers, low flushes).
 - [ ] **Stack-to-pot ratio (SPR)** and **board texture** (dry vs. wet, paired, monotone) in postflop advice.
 - [ ] **Clamp suggested bet sizes** to the legal minimum raise. Half-pot can be below it in small pots.
 - [ ] Replace the "Why?" Google search with built-in explanations that link to the Position Guide, glossary, and so on.
+
+### Action panel
+- [ ] **Name the action properly.**
+  - Preflop, calling just the big blind is a **limp**: the button should say "Limp 20", not "Call 20".
+  - From the small blind it's usually called **completing** ("Complete 10").
+  - The big blind with no raise keeps "Check".
+  - Hand history and the post-hand review should use the same words ("limps", "completes").
+- [ ] **Start the raise at the Odds Assistant's size.** When the assistant is on and recommends a bet or raise, preset the amount to its suggestion (the low end of the range, clamped to a legal raise) and mark the suggested range on the slider. With the assistant off, keep the minimum, or use a standard size: 2.5–3 BB to open, ⅔ pot after the flop. Still to decide.
+- [ ] **Faster sizing.**
+  - A **number field** next to the slider for typed amounts, clamped to min-raise…all-in.
+  - **Preset buttons** that jump in pot multiples. Preflop: 2.5×, 3×, 4× BB to open, or 3× the raise to re-raise. After the flop: ⅓, ½, ⅔, pot, all-in.
+  - The slider snaps to the same steps.
 
 ---
 
 ## Phase 4 — Better bots
 
-### Bet sizing, stack depth and multiway pots
-Bots mostly ignore how big a bet is. `BotPlayer` compares the bet to the pot (pot odds) in only one branch, for "marginal" hands. A "decent" or "strong" hand calls **any** amount, including an all-in for the whole stack. Baseline from a simulation of every starting hand, with the bot in the big blind, 50 BB deep (December 2026):
+Split into four parts, one PR each:
+
+- **4a. Preflop** ✅: range-based decisions by seat, realistic sizing, push-or-fold when short, and big calls priced with equity.
+- **4b. After the flop**: real hand strength, equity-priced calls, bluffs only with bets, one plan per hand.
+- **4c. Bots read the HUD**: adjust to each opponent's stats and bet sizes.
+- **4d. Feel**: difficulty levels and human-like timing.
+
+### Preflop (4a) ✅
+- [x] **Range-based preflop play.** Bots rank all 169 starting hands from best to worst (`server/src/bot/handRanking.ts`), using the Position Guide's charts so "top 16%" is the early-position chart. Each personality is a set of widths (`server/src/bot/profiles.ts`): how much of the chart it opens, what it limps, and what it 3-bets, calls, 4-bets and 5-bets with. Each width narrows as raises get bigger, for every caller already in, and for early-position openers.
+- [x] **Position awareness**: open wider on the button and tighter under the gun; defend the big blind wider against a button steal.
+- [x] **Realistic preflop sizing**: open to 3 BB from early seats and 2.5 BB late, plus 1 BB per limper; 3-bet to 3× (3.5× out of position); 4-bet to 2.3×. Any raise that would commit 40% of the stack goes all-in instead.
+- [x] **Cap re-raise wars.** Each level needs a stronger hand than the one before, even for a Maniac, and no re-raise war goes past a 4-bet.
+- [x] **Short stacks push or fold** at ≤ 15 BB, shoving wider the shorter they are. Only passive styles still limp.
+- [x] **Big preflop calls are priced with equity.** A call costing a quarter of the stack or more, or any spot with someone all-in, is priced with Monte Carlo equity (`server/src/bot/equity.ts`, with a fast 7-card scorer in `fastEval.ts`) against the range the raise represents. Bigger raises represent stronger ranges, and every player in the pot counts.
+- [x] **Maniacs that raise.** A Maniac now raises most of what it plays (VPIP/PFR ≈ 61/47).
+- [x] **TAG and LAG play their labels.** The harness (`botStyles.test.ts`) now passes for all five: 6-handed at 50 BB, roughly Nit 9/2, Calling Station 39/3, TAG 20/15, LAG 34/27, Maniac 61/47. `botPreflop.test.ts` checks calling ranges against bet sizes.
+
+Calling ranges in the big blind, 50 BB deep, against a button raise (the table below was the "before"):
 
 | Personality | Calls one all-in | Calls **two** all-ins | Calls a min-raise |
 |---|---|---|---|
-| Nit | 15% | 25% | 18% |
-| TAG | 19% | 36% | 42% |
-| LAG | 44% | 50% | 50% |
-| Calling Station | 37% | 37% | 100% |
-| Maniac | 100% | 100% | 100% |
+| Nit | 15% → 3% | 25% → 2% | 18% → 18% |
+| TAG | 19% → 7% | 36% → 5% | 42% → 46% |
+| LAG | 44% → 8% | 50% → 6% | 50% → 69% |
+| Calling Station | 37% → 20% | 37% → 14% | 100% → 99% |
+| Maniac | 100% → 20% | 100% → 14% | 100% → 98% |
 
-Bots call *more* often against two all-ins than against one, because the extra chips improve the pot odds while the hand's strength score stays the same. A LAG calls a 50 BB shove about as often as a min-raise.
+### After the flop (4b)
+Bots mostly ignore how big a bet is after the flop. `BotPlayer` compares the bet to the pot (pot odds) in only one branch, for "marginal" hands. A "decent" or "strong" hand calls **any** amount, including an all-in for the whole stack.
 
-- [ ] **Price every call.** Compare the hand's *equity* (chance of winning) with the pot odds in every branch, not just for marginal hands. Make the "decent hand" branch fold to large bets.
-- [ ] **Equity drops with each opponent.** Going all-in against two players needs a much stronger hand than against one. Count everyone still in the pot, all-in players included, and use multiway equity (the Odds Assistant's `multiwayPreflopEquity` is a starting point).
-- [ ] **Read the bet size.** A big bet or shove represents a stronger range than a min-raise, so narrow the assumed range as the bet grows relative to the pot and the stacks. Ideally do this per opponent: a Maniac's shove is far wider than a Nit's, so calling a Maniac lighter is *correct*. That's a good lesson for learners to see.
-- [ ] **Only bluff with bets, never with calls.** The bluff roll adds +0.3 to hand strength for *every* decision, so a LAG "bluffs" by calling an all-in with junk 22% of the time.
-- [ ] **Stack depth.** Play differently when short (push or fold at ≤ 15 BB) and when deep, and weigh stack-to-pot ratio after the flop. The current scaling for how much of the stack a call commits only applies to marginal hands.
-- [ ] **Cap re-raise wars.** Two aggressive bots re-raise each other until someone is all-in, because the strong-hand branch always re-raises. Require stronger hands for each 4-bet and 5-bet, even for a Maniac.
-- [ ] **A bot test harness.** Started: `server/src/__tests__/botStyles.test.ts` plays seeded bot-only games and checks the HUD reads each personality as its own style. Nit, Calling Station and Maniac pass. **TAG and LAG fail** (marked `it.fails`): 6-handed the TAG bot plays ~37% VPIP / 10% PFR and the LAG ~48% / 20%, which is loose-passive. When retuning, aim for about 20/16 (TAG) and 35/27 (LAG), then flip those tests to `it`. Next: also check calling ranges against bet sizes.
-- [ ] **Bots read the HUD.** Session stats are on the server, so bots could adjust to opponents: steal more from Nits, value bet Calling Stations, call Maniacs down lighter.
-
-### Other improvements
-- [ ] **Relative hand strength after the flop.** Today it's `handRank / 8`, so a TAG folds two pair to any bet about 90% of the time, and a Nit folds trips. A pair that comes from the board is scored the same as top pair. Use Monte Carlo equity, or at least handle top/middle/bottom pair, kickers, and draws.
+- [ ] **Relative hand strength.** Today it's `handRank / 8`, so a TAG folds two pair to any bet about 90% of the time, and a Nit folds trips. A pair that comes from the board is scored the same as top pair. Use Monte Carlo equity (`estimateEquity` from 4a takes a board), or at least handle top/middle/bottom pair, kickers, and draws.
+- [ ] **Price every call.** Compare the hand's equity with the pot odds in every branch, not just for marginal hands. Make the "decent hand" branch fold to large bets.
+- [ ] **Equity drops with each opponent.** Going all-in against two players needs a much stronger hand than against one. Count everyone still in the pot, all-in players included.
+- [ ] **Read the bet size.** A big bet represents a stronger range than a small one, so narrow the assumed range as the bet grows relative to the pot (preflop already does this).
+- [ ] **Only bluff with bets, never with calls.** The bluff roll adds +0.3 to hand strength for *every* decision, so a bot "bluffs" by calling with junk.
 - [ ] **Commit to a plan for the whole hand.** The bluff roll is independent at every decision, so bots bet a bluff on the flop and then give up at random. Roll once per hand per personality.
-- [ ] **Position awareness**: open wider on the button, tighter early, and bluff less into several opponents.
-- [ ] **Realistic preflop sizing**: bots open to about 2 BB. Use 2.5–3 BB, plus 1 BB for each limper.
-- [ ] **Maniacs that raise.** The Maniac bot only raises preflop with hand strength ≥ 0.28 and limps everything else, so heads-up it can show PFR 0% over a dozen hands.
+- [ ] **Stack-to-pot ratio.** Weigh how much of the stack is left relative to the pot; the current scaling for how much of the stack a call commits only applies to marginal hands.
+- [ ] **Cap re-raise wars.** The strong-hand branch always re-raises, so two aggressive bots can raise each other until one is all-in.
+- [ ] **Bluff less into several opponents.**
+
+### Bots read the HUD (4c)
+- [ ] **Adjust to opponents.** Session stats are on the server, so bots could adjust to opponents: steal more from Nits, value bet Calling Stations, call Maniacs down lighter.
+- [ ] **Per-opponent bet-size reads.** A Maniac's shove is far wider than a Nit's, so calling a Maniac lighter is *correct*. That's a good lesson for learners to see. Today every raise is read with the same assumed range.
+
+### Feel (4d)
 - [ ] **Difficulty levels.** The `BotDifficulty` type exists but only has `'easy'`. Personality and difficulty could be separate settings.
 - [ ] **Vary bot timing**: think longer on big decisions and snap-check obvious ones. It makes bots feel human, and it can act as a learnable "tell".
 
@@ -134,7 +170,7 @@ The card flip is in. Next:
 - [ ] **Hero seat at the bottom.** `seatPositions` currently puts *you* at the top of the oval, far from the action panel.
 - [ ] **Mobile layout**: the table, seats, and panels don't adapt to narrow screens yet.
 - [x] Keep Settings between sessions (localStorage) and add a close button to the modal.
-- [ ] Raise shortcuts (½ pot, ⅔ pot, pot) and keyboard shortcuts (F / C / R).
+- [ ] Keyboard shortcuts at the table (F / C / R), like the drills. (Raise presets moved to Phase 3, Action panel.)
 
 ---
 

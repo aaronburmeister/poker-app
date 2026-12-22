@@ -54,10 +54,17 @@ describe('opponent model', () => {
     expect(nit.loose).toBeLessThan(0.6);
     expect(nit.aggression).toBeLessThan(0.5);
     expect(station.loose).toBeGreaterThan(1.5);
-    expect(station.sticky).toBeGreaterThan(1.4);
+    expect(station.callsDown).toBeGreaterThan(1.6);
     expect(station.raises).toBeLessThan(0.5);
     expect(maniac.loose).toBeGreaterThan(2);
     expect(maniac.aggression).toBeGreaterThan(2);
+  });
+
+  it('only loose, passive players count as calling down, however often others reach showdown', () => {
+    // Nits and TAGs can reach showdown often because they only continue with good hands
+    expect(modelOf(stats(200, 0.09, 0.02, 0.7, 0.6)).callsDown).toBeLessThan(1.6);
+    expect(modelOf(stats(200, 0.2, 0.15, 2.5, 0.5)).callsDown).toBeLessThan(1.3);
+    expect(modelOf(MANIAC).callsDown).toBeLessThan(1.3);
   });
 
   it('trusts a small sample less', () => {
@@ -150,6 +157,16 @@ describe('adjusting to opponents', () => {
       }
       expect(bluffsVsNeutral, p).toBeGreaterThan(0);
     }
+  });
+
+  it('still bluffs a Nit who reaches showdown a lot', () => {
+    const stickyNit = stats(200, 0.09, 0.02, 0.7, 0.6);
+    let bluffs = 0;
+    for (let k = 0; k < 40; k++) {
+      const s = play(['Qs Jd', '7c 4d'], 'Kh 8s 3c 2d 9h', [['p2', 60], ['p1', 'call'], ['p1', 'check']], stickyNit);
+      if (new BotPlayer().decide(s.state, s.id, 'tag').type === 'RAISE') bluffs++;
+    }
+    expect(bluffs).toBeGreaterThan(0);
   });
 
   it('steals more when the players left to act are Nits', () => {

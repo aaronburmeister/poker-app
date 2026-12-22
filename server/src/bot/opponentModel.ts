@@ -17,16 +17,27 @@ export interface OpponentModel {
   aggression: number;
   /** How often they go to showdown once they've seen a flop (WTSD) */
   sticky: number;
+  /**
+   * How much they call instead of folding or raising: looseness, passivity and showdown
+   * rate together (their geometric mean). High only for Calling Station types. Showdown
+   * rate alone can't tell: a Nit reaches showdown often because it only continues with
+   * strong hands, not because it calls light.
+   */
+  callsDown: number;
 }
 
-export const NEUTRAL: OpponentModel = { loose: 1, raises: 1, aggression: 1, sticky: 1 };
+export const NEUTRAL: OpponentModel = { loose: 1, raises: 1, aggression: 1, sticky: 1, callsDown: 1 };
 
 /** A solid regular raises about this share of the hands they play */
 const SOLID_PFR_OF_VPIP = 0.75;
 /** …bets or raises this many times per call after the flop… */
 const SOLID_AF = 2.5;
-/** …and reaches showdown this often after seeing a flop */
-const SOLID_WTSD = 0.28;
+/**
+ * …and reaches showdown this often after seeing a flop. Solid human regulars sit around
+ * 27–32%; the bots' TAG is nearer 38%, since bots fold less on later streets. 35% splits
+ * the difference so neither reads as unusually sticky.
+ */
+const SOLID_WTSD = 0.35;
 
 /** Observations needed for a stat to count half; fewer lean toward "solid" */
 const PRIOR = { hands: 30, postflop: 20, flops: 15 };
@@ -47,11 +58,15 @@ export function modelOf(stats: PlayerStats | undefined): OpponentModel {
   const postflop = stats.postflopAggressive + stats.postflopCalls;
   // An aggression factor with no calls at all: count it as one call, so it stays finite
   const af = stats.postflopAggressive / Math.max(1, stats.postflopCalls);
+  const loose = blend(stats.vpip / stats.vpipBaseline, stats.hands, PRIOR.hands);
+  const aggression = blend(af / SOLID_AF, postflop, PRIOR.postflop);
+  const sticky = blend(stats.sawFlop > 0 ? stats.showdowns / stats.sawFlop / SOLID_WTSD : 1, stats.sawFlop, PRIOR.flops);
   return {
-    loose: blend(stats.vpip / stats.vpipBaseline, stats.hands, PRIOR.hands),
+    loose,
     raises: blend(stats.pfr / (stats.vpipBaseline * SOLID_PFR_OF_VPIP), stats.hands, PRIOR.hands),
-    aggression: blend(af / SOLID_AF, postflop, PRIOR.postflop),
-    sticky: blend(stats.sawFlop > 0 ? stats.showdowns / stats.sawFlop / SOLID_WTSD : 1, stats.sawFlop, PRIOR.flops),
+    aggression,
+    sticky,
+    callsDown: Math.cbrt(loose * sticky / aggression),
   };
 }
 

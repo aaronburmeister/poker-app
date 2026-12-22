@@ -147,9 +147,9 @@ Over 6,000 hands at a 6-handed table of all five personalities, the TAG is the m
 ### Bots read the HUD (4c) ✅
 Bots read every player, humans included, from the same session stats the HUD shows (VPIP, PFR, AF, WTSD). They never see personality settings. Each stat becomes a factor against a solid regular (`server/src/bot/opponentModel.ts`). Small samples count for little: 30 hands gives half weight, so early reads don't swing play and the read firms up as hands go by.
 
-- [x] **Per-opponent ranges.** A raise from someone who raises a lot, or a call from someone who plays a lot, is read as a wider range. An aggressive player's bets are read with more bluffs in them, and a sticky player's calls with more weak hands.
+- [x] **Per-opponent ranges.** A raise from someone who raises a lot, or a call from someone who plays a lot, is read as a wider range. An aggressive player's bets are read with more bluffs in them, and a calling station's calls with more weak hands.
 - [x] **Call Maniacs down lighter.** With middle pair facing a river bet, a TAG calls a Maniac and folds to a Nit.
-- [x] **Value bet Calling Stations, and don't bluff them.** Bots bet thinner for value into sticky players, and never bluff them with air.
+- [x] **Value bet Calling Stations, and don't bluff them.** Bots bet thinner for value into players who call everything, and never bluff them with air. "Calls everything" combines looseness, passivity and showdown rate. Showdown rate alone misreads Nits and TAGs, who reach showdown often because they only continue with good hands.
 - [x] **Steal from Nits.** Opening ranges widen when the players left to act are tight, and narrow a little when they defend a lot. Bots also bluff tight, passive players more, and trap aggressive ones more.
 
 Head-to-head over 4,000 hands, with reads off and then on: TAG vs Maniac went from about −85 to about +8 BB/100 for the TAG, LAG vs Maniac from about −115 to about 0, and every style now beats a Calling Station by much more. At a full table the Maniac does well again, by running over the Nit and the Calling Station, which is the textbook result. All five styles still read as themselves (12 of 12 seeds).

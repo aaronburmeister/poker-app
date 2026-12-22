@@ -139,7 +139,7 @@ function spreader(share: number): () => boolean {
  *
  * For a solid player, a quarter of the weaker hands stay in a betting range as bluffs and
  * a third stay in a calling range as floats. An aggressive player bluffs more, and bets
- * more of their made hands; a sticky one calls with more.
+ * more of their made hands; one who calls everything (callsDown) calls with more.
  */
 export function narrow(
   combos: Combo[], board: Card[], action: PostflopAction, model: OpponentModel = NEUTRAL,
@@ -154,11 +154,11 @@ export function narrow(
     0.2, 0.9,
   );
   const call = action.kind === 'call';
-  const keep = call ? clamp(0.7 * Math.sqrt(model.sticky), 0.5, 0.92)
+  const keep = call ? clamp(0.7 * Math.sqrt(model.callsDown), 0.5, 0.92)
     : action.kind === 'bet' ? betKeep : betKeep * 0.6;
   const cut = Math.ceil(keep * scored.length);
   const keepDraw = spreader(call ? 1 : 0.6);
-  const keepWeak = spreader(call ? clamp(0.33 * model.sticky, 0.1, 0.8) : clamp(0.25 * model.aggression, 0.06, 0.6));
+  const keepWeak = spreader(call ? clamp(0.33 * model.callsDown, 0.1, 0.8) : clamp(0.25 * model.aggression, 0.06, 0.6));
 
   const out: Combo[] = [];
   scored.forEach((x, i) => {

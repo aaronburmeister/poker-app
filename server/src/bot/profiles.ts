@@ -85,3 +85,56 @@ export const PREFLOP_PROFILES: Record<BotPersonalityId, PreflopProfile> = {
     callMargin: 0.8, foldEquity: 0.08,
   },
 };
+
+/**
+ * How each personality plays after the flop. Hand strength is "share": equity against
+ * every opponent's likely range × the number of players, so 1 is a fair share of the pot
+ * (50% heads-up, 33% three-way) and 2 is a lock heads-up.
+ */
+export interface PostflopProfile {
+  /** Bet when checked to with at least this share (+0.1 for each opponent beyond one) */
+  valueBet: number;
+  /** Raise a bet with at least this share (+0.15 for each raise already made this street) */
+  valueRaise: number;
+  /** Chance of checking or just calling a very strong hand, to trap */
+  slowplay: number;
+  /** Chance, rolled once per hand, of a bluffing plan: bet with air on each street */
+  bluff: number;
+  /** Chance of betting (or raising) a strong draw */
+  semiBluff: number;
+  /** Call when equity ≥ pot odds × callMargin (below 1 calls light) */
+  callMargin: number;
+  /** Bet size as a share of the pot */
+  betSize: number;
+  /**
+   * With cards to come, a call doesn't win its full equity (later bets can push it off
+   * the hand). Equity is multiplied by this when pricing a call before the river.
+   */
+  realization: number;
+}
+
+export const POSTFLOP_PROFILES: Record<BotPersonalityId, PostflopProfile> = {
+  // Bets only near-locks, calls with decent hands, folds the rest
+  nit: {
+    valueBet: 1.7, valueRaise: 1.85, slowplay: 0.6, bluff: 0.02, semiBluff: 0.05,
+    callMargin: 1, betSize: 0.5, realization: 0.9,
+  },
+  // Calls far too much and rarely bets
+  calling_station: {
+    valueBet: 1.5, valueRaise: 1.75, slowplay: 0.4, bluff: 0.03, semiBluff: 0.05,
+    callMargin: 0.6, betSize: 0.5, realization: 1,
+  },
+  tag: {
+    valueBet: 1.2, valueRaise: 1.5, slowplay: 0.12, bluff: 0.2, semiBluff: 0.35,
+    callMargin: 0.95, betSize: 0.66, realization: 0.9,
+  },
+  lag: {
+    valueBet: 1.25, valueRaise: 1.45, slowplay: 0.08, bluff: 0.12, semiBluff: 0.3,
+    callMargin: 0.75, betSize: 0.75, realization: 0.9,
+  },
+  // Bets most flops, barrels, overbets
+  maniac: {
+    valueBet: 0.95, valueRaise: 1.2, slowplay: 0.03, bluff: 0.75, semiBluff: 0.8,
+    callMargin: 0.8, betSize: 1, realization: 0.95,
+  },
+};

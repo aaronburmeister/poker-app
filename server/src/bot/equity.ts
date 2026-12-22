@@ -11,12 +11,15 @@ import { scoreHand } from './fastEval';
 const SUITS: Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
 const FULL_DECK: Card[] = RANKS_HIGH_TO_LOW.flatMap(rank => SUITS.map(suit => ({ rank, suit })));
 
-const cardId = (c: Card) => `${c.rank}${c.suit[0]}`;
+export const cardId = (c: Card) => `${c.rank}${c.suit[0]}`;
+
+/** Two hole cards */
+export type Combo = [Card, Card];
 
 /** Every two-card combo a hand key stands for: "AKs" → 4, "AKo" → 12, "QQ" → 6 */
-function combosOf(key: string): [Card, Card][] {
+function combosOf(key: string): Combo[] {
   const r1 = key[0] as Rank, r2 = key[1] as Rank;
-  const out: [Card, Card][] = [];
+  const out: Combo[] = [];
   for (let i = 0; i < 4; i++) {
     for (let j = 0; j < 4; j++) {
       if (r1 === r2 ? j <= i : (key[2] === 's') !== (i === j)) continue;
@@ -26,9 +29,10 @@ function combosOf(key: string): [Card, Card][] {
   return out;
 }
 
-const comboCache = new WeakMap<Set<string>, [Card, Card][]>();
+const comboCache = new WeakMap<Set<string>, Combo[]>();
 
-function combosOfRange(range: Set<string>): [Card, Card][] {
+/** Every combo in a range of hand keys */
+export function combosOfRange(range: Set<string>): Combo[] {
   let combos = comboCache.get(range);
   if (!combos) {
     combos = [...range].flatMap(combosOf);
@@ -52,10 +56,20 @@ export function estimateEquity(
   opponentRanges: Set<string>[],
   iterations = 400,
 ): number {
+  return estimateEquityVsCombos(myCards, board, opponentRanges.map(combosOfRange), iterations);
+}
+
+/** As estimateEquity, with each opponent's range given as exact combos */
+export function estimateEquityVsCombos(
+  myCards: Card[],
+  board: Card[],
+  opponentCombos: Combo[][],
+  iterations = 400,
+): number {
   const known = new Set([...myCards, ...board].map(cardId));
   const live = FULL_DECK.filter(c => !known.has(cardId(c)));
-  const rangeCombos = opponentRanges.map(r =>
-    combosOfRange(r).filter(([a, b]) => !known.has(cardId(a)) && !known.has(cardId(b))),
+  const rangeCombos = opponentCombos.map(combos =>
+    combos.filter(([a, b]) => !known.has(cardId(a)) && !known.has(cardId(b))),
   );
 
   let share = 0;

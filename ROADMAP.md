@@ -108,7 +108,7 @@ Includes feedback from a Gemini review (December 2026), mostly about the implied
 Split into four parts, one PR each:
 
 - **4a. Preflop** ✅: range-based decisions by seat, realistic sizing, push-or-fold when short, and big calls priced with equity.
-- **4b. After the flop**: real hand strength, equity-priced calls, bluffs only with bets, one plan per hand.
+- **4b. After the flop** ✅: real hand strength, equity-priced calls, bluffs only with bets, one plan per hand.
 - **4c. Bots read the HUD**: adjust to each opponent's stats and bet sizes.
 - **4d. Feel**: difficulty levels and human-like timing.
 
@@ -132,18 +132,17 @@ Calling ranges in the big blind, 50 BB deep, against a button raise (the table b
 | Calling Station | 37% → 20% | 37% → 14% | 100% → 99% |
 | Maniac | 100% → 20% | 100% → 14% | 100% → 98% |
 
-### After the flop (4b)
-Bots mostly ignore how big a bet is after the flop. `BotPlayer` compares the bet to the pot (pot odds) in only one branch, for "marginal" hands. A "decent" or "strong" hand calls **any** amount, including an all-in for the whole stack.
+### After the flop (4b) ✅
+- [x] **Real hand strength.** Strength is Monte Carlo equity against each opponent's likely range, so a pair on the board isn't mistaken for top pair, draws count, and each extra opponent lowers it. Bots compare it with their fair share of the pot (50% heads-up, 33% three-way).
+- [x] **Reading the betting** (`server/src/bot/reads.ts`). Each opponent starts with a preflop range from how they entered the pot, then every bet, raise and call narrows it on the board as it was then. Bigger bets keep only stronger hands, but draws and a quarter of the weaker hands stay in as possible bluffs. Everyone is read the same way for now (per-opponent reads are 4c).
+- [x] **Price every call.** Every call compares equity with the pot odds. With cards to come, equity counts for a little less (later bets can push a hand off). Loose callers tighten toward the true price as a call risks more of their stack.
+- [x] **Only bluff with bets, never with calls.** Bluffs are bets on air or strong draws (semi-bluffs). Nobody calls a river bet with nothing.
+- [x] **Commit to a plan for the whole hand.** Whether to bluff is decided once per hand, so a bot that bets the flop with air keeps betting the turn.
+- [x] **Bluff less into several opponents**: only heads-up, sometimes against two, never into three or more (strong draws aside).
+- [x] **Cap re-raise wars.** Each raise on a street needs a stronger hand than the last; no street goes past a re-raise.
+- [x] **Stack depth**: any bet or raise that would commit 40% of the stack goes all-in instead.
 
-- [ ] **Relative hand strength.** Today it's `handRank / 8`, so a TAG folds two pair to any bet about 90% of the time, and a Nit folds trips. A pair that comes from the board is scored the same as top pair. Use Monte Carlo equity (`estimateEquity` from 4a takes a board), or at least handle top/middle/bottom pair, kickers, and draws.
-- [ ] **Price every call.** Compare the hand's equity with the pot odds in every branch, not just for marginal hands. Make the "decent hand" branch fold to large bets.
-- [ ] **Equity drops with each opponent.** Going all-in against two players needs a much stronger hand than against one. Count everyone still in the pot, all-in players included.
-- [ ] **Read the bet size.** A big bet represents a stronger range than a small one, so narrow the assumed range as the bet grows relative to the pot (preflop already does this).
-- [ ] **Only bluff with bets, never with calls.** The bluff roll adds +0.3 to hand strength for *every* decision, so a bot "bluffs" by calling with junk.
-- [ ] **Commit to a plan for the whole hand.** The bluff roll is independent at every decision, so bots bet a bluff on the flop and then give up at random. Roll once per hand per personality.
-- [ ] **Stack-to-pot ratio.** Weigh how much of the stack is left relative to the pot; the current scaling for how much of the stack a call commits only applies to marginal hands.
-- [ ] **Cap re-raise wars.** The strong-hand branch always re-raises, so two aggressive bots can raise each other until one is all-in.
-- [ ] **Bluff less into several opponents.**
+Over 6,000 hands at a 6-handed table of all five personalities, the TAG is the most consistent winner, the Calling Station and Maniac lose on average, and every style still reads as itself in the HUD (12 of 12 seeds; postflop AF roughly Nit 0.7, Calling Station 0.4, TAG 3, LAG 2.3, Maniac 10). Before this, the Maniac won about 40 BB/100 and the Calling Station about 30 because nobody priced their bets.
 
 ### Bots read the HUD (4c)
 - [ ] **Adjust to opponents.** Session stats are on the server, so bots could adjust to opponents: steal more from Nits, value bet Calling Stations, call Maniacs down lighter.

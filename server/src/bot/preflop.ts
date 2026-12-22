@@ -1,5 +1,6 @@
 import type { Card, GameState, PlayerAction, PlayerState, Position } from '@poker/shared';
 import { handKey, openingRangeFor, rangeFraction, REFERENCE_RANGES } from '@poker/shared';
+import { allIn, raiseTo } from './actions';
 import { preflopEquity } from './equity';
 import { inTop, topRange } from './handRanking';
 import type { PreflopProfile } from './profiles';
@@ -15,8 +16,6 @@ import type { PreflopProfile } from './profiles';
 export const SHORT_STACK_BB = 15;
 /** A call that costs at least this share of the remaining stack is priced with equity */
 const BIG_CALL_SHARE = 0.25;
-/** A raise that would put in at least this share of the stack goes all-in instead */
-const COMMIT_SHARE = 0.4;
 
 export interface PreflopSpot {
   /** Raises so far: 0 unopened (or limped), 1 an open raise, 2 a 3-bet, … */
@@ -120,22 +119,6 @@ function raiserWidth(state: GameState, spot: PreflopSpot, headsUp: boolean): num
     size = Math.max(size, 0.8);
   }
   return clamp(base * size, 0.02, 1);
-}
-
-function allIn(me: PlayerState, state: GameState): PlayerAction {
-  const total = me.bet + me.chips;
-  if (total <= state.currentBet) return { type: 'CALL' };
-  return { type: 'RAISE', amount: total };
-}
-
-/** Raise so the bet becomes about `target`, but at least a legal raise; all-in when committing */
-function raiseTo(me: PlayerState, state: GameState, target: number): PlayerAction {
-  const total = me.bet + me.chips;
-  if (total <= state.currentBet) return { type: 'CALL' };
-  const bb = state.bigBlindAmount;
-  let amount = Math.max(state.minRaise, Math.round(target / bb * 2) * bb / 2);
-  if (amount >= total * COMMIT_SHARE) amount = total;
-  return { type: 'RAISE', amount: Math.min(amount, total) };
 }
 
 /** The usual open size for a seat, in big blinds */

@@ -7,8 +7,8 @@ import { BotPlayer } from '../BotPlayer';
 /**
  * Bot style harness: let the bots play each other, then check that the opponent HUD
  * reads each personality as the style it's named after. Seeded, so it's deterministic.
- * 6-handed at 50 big blinds the bots play roughly (VPIP / PFR): Nit 9/2, Calling Station
- * 39/3, TAG 20/15, LAG 34/27, Maniac 61/47.
+ * 6-handed at 50 big blinds the bots play roughly (VPIP / PFR / AF): Nit 9/2/0.7,
+ * Calling Station 40/3/0.4, TAG 19/14/3, LAG 36/29/2.3, Maniac 60/46/10.
  */
 
 const OPTS: RoomOptions = {

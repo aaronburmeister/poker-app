@@ -29,8 +29,10 @@ export interface PlayerState {
   isBigBlind: boolean;
   /** Seat position for the current hand (absent in the lobby and for players not dealt in) */
   position?: Position;
-  /** Only set for bot players */
+  /** Only set for bot players. Hidden (absent) in the lobby when it was dealt at random. */
   personality?: BotPersonalityId;
+  /** Only set for bot players: the personality was dealt at random, and stays secret until the game ends */
+  personalityRandom?: boolean;
   /** Only set for bot players, in the lobby */
   difficulty?: BotDifficulty;
 }
@@ -202,6 +204,8 @@ export const BOT_DIFFICULTIES: BotDifficultyInfo[] = [
 export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'medium';
 
 export type BotPersonalityId = 'nit' | 'calling_station' | 'tag' | 'lag' | 'maniac';
+/** What the host picks in the lobby: a personality, or Random (dealt in secret, shown when the game ends) */
+export type BotPersonalityChoice = BotPersonalityId | 'random';
 
 export interface BotPersonality {
   id: BotPersonalityId;

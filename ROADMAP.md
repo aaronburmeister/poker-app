@@ -198,6 +198,8 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 - [x] **Longer pause after a showdown (5b).** 7 seconds to read the revealed hands (`showdownDelayMs`), versus 4 seconds when everyone folds. Possible next step: a Next hand button when you're the only human.
 - [x] **Results clear of the cards on phones (5b).** On a phone in either orientation, the winner line goes in the dock instead of under the board, where it covered the lower seats' revealed hands.
 - [x] Keep Settings between sessions (localStorage) and add a close button to the modal.
+- [x] **Remember the lobby setup** (`client/src/lobbyMemory.ts`). Your name, the table setup (chips, max players, blinds, blind increases, speed) and the bot lineup (names, difficulty and personality setting, saved at Start) are kept in localStorage. Create and Join fill them in, and **+ Add Bot** brings back last game's bots in order ("+ Add Felix") before falling back to the name list. Bots never share a name with anyone at the table.
+- [x] **Random personality, the default.** A Random bot is dealt a secret personality: the lobby shows only "Random" (the server doesn't send the real one), and the game-over screen reveals it ("was secretly a Maniac"). It's kept through rematches. Choose a personality to practise against a particular style.
 - [ ] Keyboard shortcuts at the table (F / C / R), like the drills. (Raise presets moved to Phase 3, Action panel.)
 
 ---

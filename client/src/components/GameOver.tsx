@@ -21,7 +21,12 @@ function ordinal(n: number): string {
 const personalityName = (id: string | undefined) => PERSONALITIES.find(p => p.id === id)?.name;
 
 /** "VPIP 24% · PFR 18% · AF 2.1 · WTSD 28% · 63 hands", then the style read */
-function StandingStats({ stats, botPersonality }: { stats: PlayerStats | undefined; botPersonality?: string }) {
+function StandingStats({ stats, botPersonality, dealtAtRandom }: {
+  stats: PlayerStats | undefined;
+  botPersonality?: string;
+  /** The bot's personality was Random, so this is the reveal */
+  dealtAtRandom?: boolean;
+}) {
   if (!stats || stats.hands === 0) return <div className="standing-stats stats-muted">No hands played</div>;
   const line = statLine(stats);
   const style = readStyle(stats);
@@ -40,7 +45,7 @@ function StandingStats({ stats, botPersonality }: { stats: PlayerStats | undefin
         )}
         {label && (
           <span className="stats-muted">
-            {' '}· bot set to {label}{style && personalityName(style) === label ? ' ✓' : ''}
+            {' '}· {dealtAtRandom ? 'was secretly a' : 'bot set to'} {label}{style && personalityName(style) === label ? ' ✓' : ''}
           </span>
         )}
       </div>
@@ -86,6 +91,7 @@ export function GameOver({ state, onLeave, session }: Props) {
                   <StandingStats
                     stats={state.playerStats?.[s.playerId]}
                     botPersonality={player?.isBot ? player.personality : undefined}
+                    dealtAtRandom={player?.isBot && player.personalityRandom}
                   />
                 </div>
               </li>

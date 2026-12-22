@@ -1,5 +1,5 @@
 import type {
-  BlindLevel, BotDifficulty, BotPersonalityId, PlayerAction, PlayerPreferences, RoomOptions,
+  BlindLevel, BotDifficulty, BotPersonalityChoice, BotPersonalityId, PlayerAction, PlayerPreferences, RoomOptions,
   SeatCredentials,
 } from '@poker/shared';
 import { BOT_DIFFICULTIES, PERSONALITIES } from '@poker/shared';
@@ -93,6 +93,22 @@ export function parseDifficulty(v: unknown): BotDifficulty {
   const found = BOT_DIFFICULTIES.find(d => d.id === v);
   if (!found) throw new Error('Invalid bot difficulty');
   return found.id;
+}
+
+/** `add_bot` takes a difficulty, or `{ difficulty, name? }` */
+export function parseAddBot(v: unknown): { difficulty: BotDifficulty; name?: string; personality: BotPersonalityChoice } {
+  if (typeof v === 'string') return { difficulty: parseDifficulty(v), personality: 'random' };
+  const o = (v ?? {}) as { difficulty?: unknown; name?: unknown; personality?: unknown };
+  return {
+    difficulty: parseDifficulty(o.difficulty),
+    name: o.name === undefined ? undefined : parsePlayerName(o.name),
+    personality: o.personality === undefined ? 'random' : parsePersonalityChoice(o.personality),
+  };
+}
+
+/** A personality, or 'random' */
+export function parsePersonalityChoice(v: unknown): BotPersonalityChoice {
+  return v === 'random' ? 'random' : parsePersonality(v);
 }
 
 export function parsePersonality(v: unknown): BotPersonalityId {

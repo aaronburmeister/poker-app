@@ -79,27 +79,26 @@ describe('GameRoom — bots', () => {
     const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
     room.addBot(room.hostId, 'easy');
     room.addBot(room.hostId, 'easy');
-    const seen: (number | undefined)[] = [];
+    // [hand number, hands the host has in the stats] at each bot decision
+    const seen: [number, number][] = [];
     const bot = (room as any).bot;
     const think = bot.think.bind(bot);
     bot.think = (state: any, id: string, p: any, d: any) => {
-      seen.push(state.playerStats?.[room.hostId]?.hands);
+      seen.push([state.handNumber, state.playerStats?.[room.hostId]?.hands ?? 0]);
       return think(state, id, p, d);
     };
     room.startGame(room.hostId);
-    // The host folds whenever it's their turn; play into the second hand
-    for (let step = 0; step < 50 && room.getStateForPlayer('x').handNumber < 2; step++) {
+    // The host folds whenever it's their turn. Play until a bot decides after the first hand
+    // (if the host folds first and the bots don't need to act, that can take a few hands).
+    for (let step = 0; step < 300 && !seen.some(([n]) => n >= 2); step++) {
       if (currentId(room) === room.hostId && room.getPhase() !== 'showdown') {
         room.handleAction(room.hostId, { type: 'FOLD' });
       }
-      vi.advanceTimersByTime(Math.max(DEFAULT_TIMING.botDelayMs, DEFAULT_TIMING.showdownDelayMs));
+      vi.advanceTimersByTime(500);
     }
-    for (let step = 0; step < 10 && seen.every(h => h !== 1); step++) {
-      if (currentId(room) === room.hostId) room.handleAction(room.hostId, { type: 'FOLD' });
-      vi.advanceTimersByTime(MAX_THINK_MS);
-    }
-    expect(seen[0]).toBeUndefined(); // nothing tallied before the first hand ends
-    expect(seen).toContain(1);       // one hand played by the second
+    expect(seen.some(([n]) => n >= 2)).toBe(true);
+    // Every decision sees each finished hand tallied, and only those
+    for (const [hand, hands] of seen) expect(hands).toBe(hand - 1);
   });
 
   it('a bot whose decision throws checks or folds instead of freezing the table', () => {

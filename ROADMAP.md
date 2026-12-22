@@ -95,11 +95,14 @@ Includes feedback from a Gemini review (December 2026), mostly about the implied
   - From the small blind it's usually called **completing** ("Complete 10").
   - The big blind with no raise keeps "Check".
   - Hand history and the post-hand review should use the same words ("limps", "completes").
-- [ ] **Start the raise at the Odds Assistant's size.** When the assistant is on and recommends a bet or raise, preset the amount to its suggestion (the low end of the range, clamped to a legal raise) and mark the suggested range on the slider. With the assistant off, keep the minimum, or use a standard size: 2.5–3 BB to open, ⅔ pot after the flop. Still to decide.
-- [ ] **Faster sizing.**
-  - A **number field** next to the slider for typed amounts, clamped to min-raise…all-in.
-  - **Preset buttons** that jump in pot multiples. Preflop: 2.5×, 3×, 4× BB to open, or 3× the raise to re-raise. After the flop: ⅓, ½, ⅔, pot, all-in.
-  - The slider snaps to the same steps.
+- [x] **Bet sizing panel instead of the slider.** The action row is Fold / Call / Raise (or Check / Bet). Raise or Bet slides up a panel of sizes in its place (`client/src/betting/betSizing.ts`); tapping a size bets it, and Back returns to the three choices. Choosing Raise first means a stray tap never bets.
+  - **Opening preflop:** 2.5×, 3× or 4× the big blind, plus 1 BB per limper.
+  - **Facing a preflop raise:** 2.5×, 3× or 4× the raise.
+  - **After the flop:** ⅓, ½, ⅔ or pot. Facing a bet, it's a fraction of the pot after you call, on top of the call (a pot-sized raise).
+  - **All-in**, and **Custom**: a number field (Enter sends it) that keeps the amount between the minimum raise and all-in.
+  - Sizes are rounded to the small blind. One below the legal minimum shows as "Min"; any that would use your whole stack are left to All-in.
+  - Custom starts at 3× preflop or ⅔ pot after the flop, ready to adjust.
+- [ ] **Start at the Odds Assistant's size.** When the assistant is on and recommends a bet or raise, mark the sizes in its suggested range on the panel.
 
 ---
 

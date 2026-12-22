@@ -581,16 +581,48 @@ body {
   justify-content: center;
 }
 
-.raise-controls {
+/* Bet sizing: Raise / Bet swaps the buttons for this panel; a size button bets at once */
+.action-panel--sizing { flex-direction: column; align-items: stretch; gap: 8px; animation: sizing-up 0.16s ease-out; }
+@keyframes sizing-up { from { opacity: 0; transform: translateY(10px); } }
+.bet-sizes, .bet-custom, .bet-sizing-footer { display: flex; justify-content: center; gap: 6px; }
+.bet-sizes { flex-wrap: wrap; }
+.size-btn {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  min-width: 72px;
+  padding: 7px 12px;
+  border: 1px solid #3b82f6;
+  border-radius: var(--radius);
+  background: #1e3a8a;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.1s;
 }
-
-.raise-controls input[type="range"] {
-  width: 140px;
-  accent-color: #2563eb;
+.size-btn:hover { filter: brightness(1.2); }
+.size-btn:active { transform: scale(0.97); }
+.size-btn-amount { font-size: 0.75rem; font-weight: 500; color: #bfdbfe; }
+.size-btn--allin { border-color: var(--chip-gold); background: #78350f; }
+.size-btn--allin .size-btn-amount { color: #fde68a; }
+.size-btn--picked { border-color: var(--chip-gold); background: #374151; }
+.size-btn--picked .size-btn-amount { color: var(--chip-gold); }
+.bet-custom { align-items: center; gap: 10px; }
+.bet-custom input {
+  width: 130px;
+  padding: 7px 10px;
+  border: 1px solid var(--chip-gold);
+  border-radius: var(--radius);
+  background: #0f172a;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
 }
+.bet-custom-range { font-size: 0.75rem; color: var(--ui-muted); }
+.bet-sizing-footer .btn { min-width: 120px; }
 
 /* ── Settings ────────────────────────────────────────────────────────────── */
 .settings-btn {
@@ -1595,13 +1627,12 @@ body {
   padding: 8px 6px;
   font-size: 0.9rem;
 }
-.table-container--compact .raise-controls {
-  order: 1;
-  flex: 1 1 100%;
-  gap: 8px;
-}
-.table-container--compact .raise-controls input[type="range"] { flex: 1; width: auto; min-width: 0; height: 30px; }
-.table-container--compact .raise-controls .btn { min-height: 46px; flex: 0 0 auto; padding: 8px 14px; font-size: 0.9rem; }
+.table-container--compact .action-panel--sizing { flex-wrap: nowrap; gap: 6px; }
+.table-container--compact .bet-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.table-container--compact .size-btn { min-width: 0; min-height: 48px; padding: 4px 2px; font-size: 1rem; }
+.table-container--compact .size-btn-amount { font-size: 0.78rem; }
+.table-container--compact .bet-custom input { flex: 1; width: auto; min-width: 0; font-size: 16px; } /* 16px stops iOS zooming in */
+.table-container--compact .bet-sizing-footer .btn { flex: 1 1 0; min-width: 0; min-height: 46px; }
 /* Landscape phones: height is what's scarce, so the top bar and the buttons move to a
    column on the right and the table gets the full height */
 .table-container--compact:not(.table-container--tall) {
@@ -1621,8 +1652,14 @@ body {
 }
 .table-container--compact:not(.table-container--tall) .action-panel { flex-direction: column; align-items: stretch; }
 .table-container--compact:not(.table-container--tall) .action-panel > .btn { flex: 0 0 auto; min-height: 42px; }
-.table-container--compact:not(.table-container--tall) .raise-controls { flex-direction: column; align-items: stretch; flex: 0 0 auto; }
-.table-container--compact:not(.table-container--tall) .raise-controls .btn { min-height: 42px; }
+/* The narrow column: sizes stay three across, a little shorter */
+.table-container--compact:not(.table-container--tall) .action-panel--sizing { padding: 6px; }
+.table-container--compact:not(.table-container--tall) .bet-sizes { gap: 4px; }
+.table-container--compact:not(.table-container--tall) .size-btn { min-height: 40px; font-size: 0.8rem; }
+.table-container--compact:not(.table-container--tall) .size-btn-amount { font-size: 0.68rem; }
+.table-container--compact:not(.table-container--tall) .bet-custom { gap: 6px; }
+.table-container--compact:not(.table-container--tall) .bet-custom-range { display: none; }
+.table-container--compact:not(.table-container--tall) .bet-sizing-footer .btn { min-height: 40px; padding: 6px 4px; font-size: 0.85rem; }
 .table-container--compact:not(.table-container--tall) .odds-strip { flex-wrap: wrap; row-gap: 2px; }
 .table-container--compact:not(.table-container--tall) .odds-strip-numbers { flex: 1 1 100%; order: 3; }
 .table-dock .winners-display { align-items: stretch; }

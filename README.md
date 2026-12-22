@@ -35,13 +35,14 @@ poker/
         │   ├── GameOver.tsx          # Final standings and rematch
         │   ├── CardComponent.tsx     # Individual card rendering (with flip animation)
         │   ├── PlayerSeat.tsx        # Per-player area with cards, chips, badges
-        │   ├── ActionPanel.tsx       # Fold / Check / Call / Raise / All-In controls
+        │   ├── ActionPanel.tsx       # Fold / Check / Call, plus bet sizes (presets, All-in, Custom)
         │   ├── OddsPanel.tsx         # Odds Assistant: equity, outs, pot odds, recommendations
         │   ├── HandHistoryPanel.tsx  # Completed hands, copyable as text
         │   ├── HandRankingsGuide.tsx # Hand rankings reference
         │   ├── PositionGuide.tsx     # Position Guide modal
         │   ├── RangeChart.tsx        # 13×13 starting-hand chart
         │   └── SettingsModal.tsx     # Learning tools toggles
+        ├── betting/                  # Standard bet sizes for each street
         ├── layout/                   # Seat placement around the table; phone/desktop layout switch
         ├── learning/                 # Odds Assistant logic (advisor), position guide, hand review, stats, session, drills
         ├── settings.ts               # Settings (saved in localStorage)
@@ -92,6 +93,8 @@ Refreshing the page or briefly losing connection keeps your seat. If you're away
 ### Learning tools
 
 **Practice Drills** (home screen) needs no table: quick raise/call/fold decisions with explanations. There are three drills: open or fold by seat, big blind defence, and pot odds with a draw.
+
+To bet or raise, press Bet or Raise, then tap a size. Before the flop the sizes are multiples of the big blind (or of the raise you face); after it, fractions of the pot. There's also All-in, and Custom for typing any amount.
 
 At the table, open **Settings** (⚙):
 

@@ -3,6 +3,7 @@ import { handKey, openingRangeFor, rangeFraction, REFERENCE_RANGES } from '@poke
 import { allIn, raiseTo } from './actions';
 import { preflopEquity } from './equity';
 import { inTop, topRange } from './handRanking';
+import { modelsFor, NEUTRAL, type OpponentModel } from './opponentModel';
 import type { PreflopProfile } from './profiles';
 
 /**
@@ -106,13 +107,14 @@ function sizeFactor(spot: PreflopSpot): number {
   return clamp(Math.sqrt(2 / ratio), 0.35, 1.2);
 }
 
-/** The share of hands the last raiser is assumed to hold */
-function raiserWidth(state: GameState, spot: PreflopSpot, headsUp: boolean): number {
+/** The share of hands the last raiser is assumed to hold, given how often they raise */
+function raiserWidth(state: GameState, spot: PreflopSpot, headsUp: boolean, models: Map<string, OpponentModel>): number {
   const raiser = state.players.find(p => p.id === spot.lastRaiserId);
-  const base = spot.raises === 1 ? seatWidth(raiser?.position, headsUp)
+  const raises = (models.get(spot.lastRaiserId ?? '') ?? NEUTRAL).raises;
+  const base = (spot.raises === 1 ? seatWidth(raiser?.position, headsUp)
     : spot.raises === 2 ? 0.08
     : spot.raises === 3 ? 0.04
-    : 0.025;
+    : 0.025) * raises;
   let size = sizeFactor(spot);
   // Shoving a short stack is routine, not a sign of a monster
   if (raiser?.status === 'all-in' && spot.lastRaiseTo <= SHORT_STACK_BB * state.bigBlindAmount) {
@@ -125,6 +127,22 @@ function raiserWidth(state: GameState, spot: PreflopSpot, headsUp: boolean): num
 function openSizeBB(position: Position | undefined, headsUp: boolean): number {
   if (headsUp || position === 'CO' || position === 'BTN') return 2.5;
   return 3;
+}
+
+/** Seats in preflop acting order */
+const PREFLOP_ORDER: Position[] = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+
+/**
+ * First in, how much wider (or tighter) to open given who is left to act: up to 40% wider
+ * against tight players, a little tighter against loose ones who will defend.
+ */
+function stealFactor(state: GameState, me: PlayerState, models: Map<string, OpponentModel>): number {
+  const mine = PREFLOP_ORDER.indexOf(me.position ?? 'UTG');
+  const behind = state.players.filter(p => p.id !== me.id && p.status === 'active'
+    && p.position && PREFLOP_ORDER.indexOf(p.position) > mine);
+  if (behind.length === 0) return 1;
+  const loose = behind.reduce((s, p) => s + (models.get(p.id) ?? NEUTRAL).loose, 0) / behind.length;
+  return clamp(1 + 0.5 * (1 - loose), 0.85, 1.4);
 }
 
 /** Natural mixing at the edges of a range: widths wobble ±10% from decision to decision */
@@ -147,7 +165,10 @@ export function decidePreflop(
   const effectiveBB = Math.min(me.chips + me.bet, biggestOther) / bb;
   const short = effectiveBB <= SHORT_STACK_BB;
 
-  const chart = seatWidth(me.position, headsUp) * profile.openScale;
+  const models = modelsFor(state);
+  // Steal more when the players left to act are tight, less when they defend a lot
+  const chart = seatWidth(me.position, headsUp) * profile.openScale
+    * (spot.raises === 0 && spot.limpers === 0 ? stealFactor(state, me, models) : 1);
   const raiseWidth = wobble(Math.min(profile.openRaiseCap, chart));
   const playWidth = wobble(Math.max(chart, profile.limpWidth));
 
@@ -185,9 +206,11 @@ export function decidePreflop(
     cont = me.position === 'BB' ? profile.bbDefend
       : me.position === 'SB' ? profile.coldCall * 0.8
       : profile.coldCall;
-    // Defend wider against late-position opens, tighter against early ones
+    // Defend wider against late-position opens and players who open a lot, tighter
+    // against early ones and players who rarely raise
     const raiser = state.players.find(p => p.id === spot.lastRaiserId);
-    const opener = clamp(Math.sqrt(seatWidth(raiser?.position, headsUp) / 0.27), 0.75, 1.35);
+    const raises = (models.get(spot.lastRaiserId ?? '') ?? NEUTRAL).raises;
+    const opener = clamp(Math.sqrt(seatWidth(raiser?.position, headsUp) * raises / 0.27), 0.7, 1.5);
     reraise *= opener;
     cont *= opener;
   } else if (spot.raises === 2) {
@@ -208,7 +231,7 @@ export function decidePreflop(
   const anyoneAllIn = opponents.some(p => p.status === 'all-in');
   const bigCall = callAmount >= me.chips * BIG_CALL_SHARE;
   if (short || bigCall || anyoneAllIn) {
-    return priceBigDecision(state, me, cards, profile, spot, headsUp, { key, reraise, cont });
+    return priceBigDecision(state, me, cards, profile, spot, headsUp, models, { key, reraise, cont });
   }
 
   if (inTop(key, reraise)) {
@@ -226,17 +249,18 @@ export function decidePreflop(
  */
 function priceBigDecision(
   state: GameState, me: PlayerState, cards: Card[], profile: PreflopProfile,
-  spot: PreflopSpot, headsUp: boolean, r: { key: string; reraise: number; cont: number },
+  spot: PreflopSpot, headsUp: boolean, models: Map<string, OpponentModel>,
+  r: { key: string; reraise: number; cont: number },
 ): PlayerAction {
-  const raiser = raiserWidth(state, spot, headsUp);
-  // Callers of the raise have a somewhat wider range than the raiser
-  const caller = Math.min(0.3, raiser * 1.6);
-  const widths = [raiser, ...spot.callersSinceRaise.map(() => caller)];
+  const raiser = raiserWidth(state, spot, headsUp, models);
+  // Callers of the raise have a somewhat wider range than the raiser, more so if loose
+  const caller = (id: string) => clamp(Math.min(0.3, raiser * 1.6) * (models.get(id) ?? NEUTRAL).loose, 0.02, 0.6);
+  const widths = [raiser, ...spot.callersSinceRaise.map(caller)];
   // All-in players from earlier raises are in the pot too
   for (const p of state.players) {
     if (p.status === 'all-in' && p.id !== spot.lastRaiserId && p.id !== me.id
         && !spot.callersSinceRaise.includes(p.id)) {
-      widths.push(caller);
+      widths.push(caller(p.id));
     }
   }
   const equity = preflopEquity(cards, widths, topRange);

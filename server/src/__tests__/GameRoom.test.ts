@@ -73,6 +73,33 @@ describe('GameRoom — bots', () => {
     expect(room.getStateForPlayer('x').handLog.length).toBeGreaterThan(3);
   });
 
+  it("bots see everyone's session stats when they decide", () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'easy');
+    room.addBot(room.hostId, 'easy');
+    const seen: (number | undefined)[] = [];
+    const bot = (room as any).bot;
+    const decide = bot.decide.bind(bot);
+    bot.decide = (state: any, id: string, p: any) => {
+      seen.push(state.playerStats?.[room.hostId]?.hands);
+      return decide(state, id, p);
+    };
+    room.startGame(room.hostId);
+    // The host folds whenever it's their turn; play into the second hand
+    for (let step = 0; step < 50 && room.getStateForPlayer('x').handNumber < 2; step++) {
+      if (currentId(room) === room.hostId && room.getPhase() !== 'showdown') {
+        room.handleAction(room.hostId, { type: 'FOLD' });
+      }
+      vi.advanceTimersByTime(Math.max(DEFAULT_TIMING.botDelayMs, DEFAULT_TIMING.nextHandDelayMs));
+    }
+    for (let step = 0; step < 10 && seen.every(h => h !== 1); step++) {
+      if (currentId(room) === room.hostId) room.handleAction(room.hostId, { type: 'FOLD' });
+      vi.advanceTimersByTime(DEFAULT_TIMING.botDelayMs);
+    }
+    expect(seen[0]).toBeUndefined(); // nothing tallied before the first hand ends
+    expect(seen).toContain(1);       // one hand played by the second
+  });
+
   it('a bot whose decision throws checks or folds instead of freezing the table', () => {
     const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
     room.addBot(room.hostId, 'easy');

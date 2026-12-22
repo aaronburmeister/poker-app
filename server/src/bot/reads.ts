@@ -3,12 +3,14 @@ import { cardId, combosOfRange, type Combo } from './equity';
 import { hasDraw } from './draws';
 import { scoreHand } from './fastEval';
 import { topRange } from './handRanking';
+import { modelsFor, NEUTRAL, type OpponentModel } from './opponentModel';
 import { seatWidth } from './preflop';
 
 /**
- * What a bot can work out about each opponent's hand from the betting alone: a preflop
- * range from how they entered the pot, narrowed by every bet, raise and call since.
- * Bots don't know other players' personalities here: everyone is read the same way.
+ * What a bot can work out about each opponent's hand: a preflop range from how they
+ * entered the pot, narrowed by every bet, raise and call since. Each read is adjusted by
+ * the player's session stats (see opponentModel.ts): a loose player's call is wider, an
+ * aggressive player's bet holds more bluffs. Bots never see personality settings.
  */
 
 type Street = 'flop' | 'turn' | 'river';
@@ -31,7 +33,7 @@ export interface HandRead {
 }
 
 /** Replay the hand log */
-export function readHand(state: GameState): HandRead {
+export function readHand(state: GameState, models: Map<string, OpponentModel> = modelsFor(state)): HandRead {
   const headsUp = state.players.filter(p => p.status !== 'sitting-out').length === 2;
   const position = new Map(state.players.map(p => [p.id, p.position]));
   const put = new Map<string, number>();       // chips in this hand
@@ -86,17 +88,21 @@ export function readHand(state: GameState): HandRead {
     add(id, added);
 
     if (street === 'preflop') {
+      // Widths for a solid player, scaled by how often this one raises or plays a hand
+      const m = models.get(id) ?? NEUTRAL;
+      let width: number;
       if (kind === 'raise') {
         raises++;
-        preflopWidth.set(id, raises === 1 ? seatWidth(position.get(id), headsUp)
-          : raises === 2 ? 0.08 : raises === 3 ? 0.04 : 0.025);
+        width = (raises === 1 ? seatWidth(position.get(id), headsUp)
+          : raises === 2 ? 0.08 : raises === 3 ? 0.04 : 0.025) * m.raises;
       } else if (raises === 0) {
         // Limped; the small blind completing is wider
-        preflopWidth.set(id, position.get(id) === 'SB' ? 0.6 : 0.45);
+        width = (position.get(id) === 'SB' ? 0.6 : 0.45) * m.loose;
       } else {
-        preflopWidth.set(id, raises === 1 ? (position.get(id) === 'BB' ? 0.45 : 0.2)
-          : raises === 2 ? 0.08 : 0.04);
+        width = (raises === 1 ? (position.get(id) === 'BB' ? 0.45 : 0.2)
+          : raises === 2 ? 0.08 : 0.04) * m.loose;
       }
+      preflopWidth.set(id, clamp(width, 0.02, 1));
     } else {
       const list = actions.get(id) ?? [];
       list.push({
@@ -115,39 +121,62 @@ export function readHand(state: GameState): HandRead {
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
+/** Picks an evenly spread `share` (0–1) of the items it's asked about */
+function spreader(share: number): () => boolean {
+  let acc = 0.5;
+  return () => {
+    acc += share;
+    if (acc < 1) return false;
+    acc -= 1;
+    return true;
+  };
+}
+
 /**
  * Keep the part of a range that would take this action on this board. A bet keeps the
  * strongest made hands (fewer, the bigger the bet) plus most draws and some bluffs; a
  * raise keeps fewer still; a call drops the weakest hands but keeps draws.
+ *
+ * For a solid player, a quarter of the weaker hands stay in a betting range as bluffs and
+ * a third stay in a calling range as floats. An aggressive player bluffs more, and bets
+ * more of their made hands; one who calls everything (callsDown) calls with more.
  */
-export function narrow(combos: Combo[], board: Card[], action: PostflopAction): Combo[] {
+export function narrow(
+  combos: Combo[], board: Card[], action: PostflopAction, model: OpponentModel = NEUTRAL,
+): Combo[] {
   if (combos.length < 12) return combos;
   const scored = combos
     .map(c => ({ c, score: scoreHand([...c, ...board]), draw: hasDraw(c, board) }))
     .sort((a, b) => b.score - a.score);
 
-  const betKeep = clamp(0.5 * Math.sqrt(0.66 / Math.max(0.1, action.sizeOfPot)), 0.2, 0.75);
-  const keep = action.kind === 'call' ? 0.7 : action.kind === 'bet' ? betKeep : betKeep * 0.6;
+  const betKeep = clamp(
+    0.5 * Math.sqrt(0.66 / Math.max(0.1, action.sizeOfPot)) * clamp(Math.sqrt(model.aggression), 0.7, 1.4),
+    0.2, 0.9,
+  );
+  const call = action.kind === 'call';
+  const keep = call ? clamp(0.7 * Math.sqrt(model.callsDown), 0.5, 0.92)
+    : action.kind === 'bet' ? betKeep : betKeep * 0.6;
   const cut = Math.ceil(keep * scored.length);
+  const keepDraw = spreader(call ? 1 : 0.6);
+  const keepWeak = spreader(call ? clamp(0.33 * model.callsDown, 0.1, 0.8) : clamp(0.25 * model.aggression, 0.06, 0.6));
 
   const out: Combo[] = [];
   scored.forEach((x, i) => {
     if (i < cut) out.push(x.c);
-    // Draws mostly stay in, whatever the action
-    else if (x.draw && (action.kind === 'call' || i % 5 < 3)) out.push(x.c);
-    // An evenly spread slice of weaker hands: bluffs (a quarter) and floats (a third)
-    else if (i % (action.kind === 'call' ? 3 : 4) === 0) out.push(x.c);
+    else if (x.draw ? keepDraw() : keepWeak()) out.push(x.c);
   });
   return out;
 }
 
 /** The combos an opponent might hold now, given everything they've done this hand */
-export function opponentCombos(state: GameState, opponentId: string, read: HandRead, myCards: Card[]): Combo[] {
+export function opponentCombos(
+  state: GameState, opponentId: string, read: HandRead, myCards: Card[], model: OpponentModel = NEUTRAL,
+): Combo[] {
   const known = new Set([...myCards, ...state.communityCards].map(cardId));
   let combos = combosOfRange(topRange(read.preflopWidth.get(opponentId) ?? 1))
     .filter(([a, b]) => !known.has(cardId(a)) && !known.has(cardId(b)));
   for (const action of read.actions.get(opponentId) ?? []) {
-    combos = narrow(combos, state.communityCards.slice(0, BOARD_SIZE[action.street]), action);
+    combos = narrow(combos, state.communityCards.slice(0, BOARD_SIZE[action.street]), action, model);
   }
   return combos;
 }

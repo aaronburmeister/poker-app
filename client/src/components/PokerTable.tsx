@@ -1,11 +1,11 @@
-import { useState } from 'react';
-import type { GameState, PlayerState } from '@poker/shared';
+import { useEffect, useRef, useState } from 'react';
+import type { GameState } from '@poker/shared';
 import { handKey } from '@poker/shared';
 import { CardComponent } from './CardComponent';
 import { PlayerSeat } from './PlayerSeat';
 import { ActionPanel } from './ActionPanel';
-import { HandHistoryPanel, type CompletedHand } from './HandHistoryPanel';
-import { HandRankingsGuide } from './HandRankingsGuide';
+import { HandHistoryList, HandHistoryPanel, type CompletedHand } from './HandHistoryPanel';
+import { HandRankingsGuide, HandRankingsModal } from './HandRankingsGuide';
 import { SettingsModal } from './SettingsModal';
 import type { Settings } from '../settings';
 import { OddsPanel } from './OddsPanel';
@@ -14,6 +14,8 @@ import { PlayerStatsModal } from './PlayerStatsModal';
 import { SessionSummaryCard } from './SessionSummaryCard';
 import type { SessionData } from '../learning/sessionSummary';
 import { guideFor, type GuideId } from '../learning/positionGuide';
+import { DEFAULT_ASPECT, seatSpots } from '../layout/tableLayout';
+import { COMPACT_QUERY, PORTRAIT_QUERY, useMediaQuery } from '../layout/useMediaQuery';
 
 interface Props {
   state: GameState;
@@ -31,19 +33,24 @@ function totalPot(state: GameState): number {
   return state.pots.reduce((s, p) => s + p.amount, 0);
 }
 
-function seatCoordinates(players: PlayerState[], myId: string): { x: number; y: number }[] {
-  const n = players.length;
-  const myIdx = players.findIndex(p => p.id === myId);
-  const cx = 50, cy = 50, rx = 42, ry = 38;
+/** The element's width ÷ height, kept up to date as it resizes */
+function useAspect(ref: React.RefObject<HTMLElement | null>, fallback: number): number {
+  const [aspect, setAspect] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setAspect(Math.round((width / height) * 100) / 100);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return aspect ?? fallback;
+}
 
-  return players.map((_, i) => {
-    const offset = myIdx >= 0 ? myIdx : 0;
-    const angle = (2 * Math.PI * (i - offset)) / n - Math.PI / 2;
-    return {
-      x: cx + rx * Math.cos(angle),
-      y: cy + ry * Math.sin(angle),
-    };
-  });
+function phaseName(state: GameState): string {
+  return state.phase.charAt(0).toUpperCase() + state.phase.slice(1);
 }
 
 export function PokerTable({ state, handHistory, settings, onSettingsChange, session }: Props) {
@@ -51,74 +58,187 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
   const [guideOpen, setGuideOpen] = useState<GuideId | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
-  const seatCoords = seatCoordinates(state.players, state.myPlayerId);
+  // Phone-only panels
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [rankingsOpen, setRankingsOpen] = useState(false);
+  const [oddsExpanded, setOddsExpanded] = useState(false);
+
+  const compact = useMediaQuery(COMPACT_QUERY);
+  const portrait = useMediaQuery(PORTRAIT_QUERY);
+  const tall = compact && portrait;
+
+  const feltRef = useRef<HTMLDivElement>(null);
+  const shape = tall ? 'tall' : 'wide';
+  const aspect = useAspect(feltRef, DEFAULT_ASPECT[shape]);
+  const myIndex = state.players.findIndex(p => p.id === state.myPlayerId);
+  const spots = seatSpots(state.players.length, myIndex, shape, aspect);
   const pot = totalPot(state);
 
   const headsUp = state.players.length === 2;
-  const me = state.players.find(p => p.id === state.myPlayerId);
+  const me = state.players[myIndex];
   const mySection = me?.position ? guideFor(me.position, headsUp) : undefined;
   const myCards = me?.cards.filter(c => c !== null) ?? [];
   const myHand = myCards.length === 2 ? handKey(myCards) : null;
 
-  return (
-    <div className="table-container">
-      {/* Felt table */}
-      <div className="felt-table">
-        <div className="board-center">
-          <div className="community-cards">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <CardComponent key={i} card={state.communityCards[i] ?? null} faceDown={i >= state.communityCards.length} animDelay={i * 100} />
-            ))}
-          </div>
-          {pot > 0 && <div className="pot-display">Pot: {fmtChips(pot)}</div>}
-          {state.phase === 'showdown' && state.winners && (
-            <div className="winners-display">
-              {state.winners.map((w, i) => (
-                <div key={i} className="winner-line">
-                  🏆 {w.playerName} wins {fmtChips(w.amount)}
-                  {w.handDescription ? ` — ${w.handDescription}` : ''}
-                </div>
-              ))}
-            </div>
-          )}
+  /** Close the phone menu and open one of the panels it lists */
+  function fromMenu(open: () => void) {
+    setMenuOpen(false);
+    open();
+  }
+
+  const guideButtons = [
+    { label: 'Session', open: () => setSessionOpen(true) },
+    { label: 'Player Stats', open: () => setStatsOpen(true) },
+    { label: 'Position Guide', open: () => setGuideOpen(mySection ?? 'BTN') },
+  ];
+
+  const winners = state.phase === 'showdown' && state.winners && (
+    <div className="winners-display">
+      {state.winners.map((w, i) => (
+        <div key={i} className="winner-line">
+          🏆 {w.playerName} wins {fmtChips(w.amount)}
+          {w.handDescription ? ` — ${w.handDescription}` : ''}
         </div>
+      ))}
+    </div>
+  );
+  // A landscape phone has no room under the board, so results go in the button column
+  const winnersInDock = compact && !tall;
 
-        {state.players.map((player, i) => (
-          <div
-            key={player.id}
-            className="seat-wrapper"
-            style={{ left: `${seatCoords[i].x}%`, top: `${seatCoords[i].y}%` }}
-          >
-            <PlayerSeat
-              player={player}
-              isCurrentTurn={i === state.currentPlayerIndex && state.phase !== 'showdown' && state.phase !== 'waiting'}
-              isSelf={player.id === state.myPlayerId}
-              lastAction={state.roundActions[player.id]}
-              headsUp={headsUp}
-              stats={settings.showStats ? state.playerStats?.[player.id] : undefined}
-              onOpenStats={() => setStatsOpen(true)}
-            />
+  const table = (
+    <div
+      ref={feltRef}
+      className={[
+        'felt-table',
+        state.players.length >= 7 ? 'felt-table--crowded' : '',
+        state.phase === 'showdown' ? 'felt-table--showdown' : '',
+      ].filter(Boolean).join(' ')}
+    >
+      <div className="board-center">
+        <div className="community-cards">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <CardComponent key={i} card={state.communityCards[i] ?? null} faceDown={i >= state.communityCards.length} animDelay={i * 100} />
+          ))}
+        </div>
+        {pot > 0 && <div className="pot-display">Pot: {fmtChips(pot)}</div>}
+        {!winnersInDock && winners}
+      </div>
+
+      {state.players.map((player, i) => (
+        <div
+          key={player.id}
+          className="seat-wrapper"
+          style={{ left: `${spots[i].seat.x}%`, top: `${spots[i].seat.y}%` }}
+        >
+          <PlayerSeat
+            player={player}
+            isCurrentTurn={i === state.currentPlayerIndex && state.phase !== 'showdown' && state.phase !== 'waiting'}
+            isSelf={player.id === state.myPlayerId}
+            lastAction={state.roundActions[player.id]}
+            headsUp={headsUp}
+            stats={settings.showStats ? state.playerStats?.[player.id] : undefined}
+            onOpenStats={() => setStatsOpen(true)}
+          />
+        </div>
+      ))}
+
+      {/* Bets sit between each seat and the pot */}
+      {state.players.map((player, i) => player.bet > 0 && (
+        <div
+          key={player.id}
+          className="player-bet"
+          style={{ left: `${spots[i].bet.x}%`, top: `${spots[i].bet.y}%` }}
+        >
+          {fmtChips(player.bet)}
+        </div>
+      ))}
+    </div>
+  );
+
+  // Keyed per decision so the raise slider resets to the new minimum each turn
+  const actions = (
+    <ActionPanel
+      key={`${state.handNumber}-${state.phase}-${state.currentPlayerIndex}-${state.currentBet}`}
+      state={state}
+    />
+  );
+
+  return (
+    <div className={['table-container', compact ? 'table-container--compact' : '', tall ? 'table-container--tall' : ''].filter(Boolean).join(' ')}>
+      {compact ? (
+        <>
+          <div className="table-topbar">
+            <button className="topbar-btn" onClick={() => setSettingsOpen(true)} aria-label="Settings">⚙</button>
+            <span className="topbar-phase">
+              {phaseName(state)} · #{state.handNumber} · {state.smallBlindAmount}/{state.bigBlindAmount}
+            </span>
+            <button className="topbar-btn" onClick={() => setMenuOpen(true)} aria-label="Menu">☰</button>
           </div>
-        ))}
-      </div>
+          <div className="felt-area">{table}</div>
+          <div className="table-dock">
+            {settings.showOdds && (
+              <OddsPanel
+                state={state}
+                onOpenPositionGuide={setGuideOpen}
+                compact
+                expanded={oddsExpanded}
+                onToggle={() => setOddsExpanded(e => !e)}
+              />
+            )}
+            {winnersInDock && winners}
+            {actions}
+          </div>
+        </>
+      ) : (
+        <>
+          {table}
+          {actions}
+          {settings.showOdds && <OddsPanel state={state} onOpenPositionGuide={setGuideOpen} />}
 
-      {/* Action controls + odds panel */}
-      {/* Keyed per decision so the raise slider resets to the new minimum each turn */}
-      <ActionPanel
-        key={`${state.handNumber}-${state.phase}-${state.currentPlayerIndex}-${state.currentBet}`}
-        state={state}
-      />
-      {settings.showOdds && <OddsPanel state={state} onOpenPositionGuide={setGuideOpen} />}
+          <div className="phase-indicator">
+            {phaseName(state)}
+            {' · '}Hand #{state.handNumber}
+            {' · '}Blinds {state.smallBlindAmount}/{state.bigBlindAmount}
+          </div>
+          <button className="settings-btn" onClick={() => setSettingsOpen(true)} aria-label="Settings">⚙</button>
+          <HandHistoryPanel history={handHistory} />
+          <div className="guide-buttons">
+            {guideButtons.map(b => (
+              <button key={b.label} className="rankings-btn" onClick={b.open}>{b.label}</button>
+            ))}
+            <HandRankingsGuide />
+          </div>
+        </>
+      )}
 
-      {/* Phase indicator */}
-      <div className="phase-indicator">
-        {state.phase.charAt(0).toUpperCase() + state.phase.slice(1)}
-        {' · '}Hand #{state.handNumber}
-        {' · '}Blinds {state.smallBlindAmount}/{state.bigBlindAmount}
-      </div>
+      {menuOpen && (
+        <div className="rankings-overlay sheet-overlay" onClick={() => setMenuOpen(false)}>
+          <div className="table-menu" onClick={e => e.stopPropagation()}>
+            <button className="table-menu-item" onClick={() => fromMenu(() => setHistoryOpen(true))}>
+              📋 Hand history {handHistory.length > 0 && `(${handHistory.length})`}
+            </button>
+            {guideButtons.map(b => (
+              <button key={b.label} className="table-menu-item" onClick={() => fromMenu(b.open)}>{b.label}</button>
+            ))}
+            <button className="table-menu-item" onClick={() => fromMenu(() => setRankingsOpen(true))}>Hand Rankings</button>
+            <button className="table-menu-item table-menu-close" onClick={() => setMenuOpen(false)}>Close</button>
+          </div>
+        </div>
+      )}
+      {historyOpen && (
+        <div className="rankings-overlay" onClick={() => setHistoryOpen(false)}>
+          <div className="rankings-modal history-modal" onClick={e => e.stopPropagation()}>
+            <div className="rankings-header">
+              <span className="rankings-title">Hand history</span>
+              <button className="rankings-close" onClick={() => setHistoryOpen(false)} aria-label="Close hand history">✕</button>
+            </div>
+            <HandHistoryList history={handHistory} />
+          </div>
+        </div>
+      )}
+      {rankingsOpen && <HandRankingsModal onClose={() => setRankingsOpen(false)} />}
 
-      {/* Settings button */}
-      <button className="settings-btn" onClick={() => setSettingsOpen(true)}>⚙</button>
       {settingsOpen && (
         <SettingsModal
           settings={settings}
@@ -126,23 +246,6 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
           onClose={() => setSettingsOpen(false)}
         />
       )}
-
-      {/* Hand history panel */}
-      <HandHistoryPanel history={handHistory} />
-
-      {/* Reference guides */}
-      <div className="guide-buttons">
-        <button className="rankings-btn" onClick={() => setSessionOpen(true)}>
-          Session
-        </button>
-        <button className="rankings-btn" onClick={() => setStatsOpen(true)}>
-          Player Stats
-        </button>
-        <button className="rankings-btn" onClick={() => setGuideOpen(mySection ?? 'BTN')}>
-          Position Guide
-        </button>
-        <HandRankingsGuide />
-      </div>
       {statsOpen && <PlayerStatsModal state={state} onClose={() => setStatsOpen(false)} />}
       {sessionOpen && (
         <div className="rankings-overlay" onClick={() => setSessionOpen(false)}>

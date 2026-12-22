@@ -113,10 +113,6 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp,
         {statusLabel && <div className="player-status">{statusLabel}</div>}
         {actionLabel && <div className="player-action-label">{actionLabel}</div>}
       </div>
-
-      {player.bet > 0 && (
-        <div className="player-bet">{fmtChips(player.bet)}</div>
-      )}
     </div>
   );
 }

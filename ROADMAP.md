@@ -175,7 +175,7 @@ Head-to-head over 4,000 hands, with reads off and then on: TAG vs Maniac went fr
 
 ## Phase 5 — Table feel: animations & polish
 
-The card flip is in. Next:
+The card flip, the hero seat and the phone layout are in. Next:
 
 - [ ] **Dealing animation**: hole cards fly from the dealer to each seat at the start of a hand.
 - [ ] **Chip movement**: bets slide from a seat into the pot, and the pot slides to the winner at showdown.
@@ -185,8 +185,13 @@ The card flip is in. Next:
 - [ ] **A real 3D flip** with front and back faces. Today only the face rotates in. Also stagger the flip delay within each street: the turn card currently waits 300 ms because it's index 3.
 - [ ] **Sound effects** (chips, card snap, check knock), with a mute toggle in Settings.
 - [ ] Respect **`prefers-reduced-motion`**.
-- [ ] **Hero seat at the bottom.** `seatPositions` currently puts *you* at the top of the oval, far from the action panel.
-- [ ] **Mobile layout**: the table, seats, and panels don't adapt to narrow screens yet.
+- [x] **Hero seat at the bottom (5a).** You sit at the bottom of the oval, next to the action buttons, with the other seats clockwise in dealing order. Seats are spaced evenly around the rim rather than by equal angles, and bets sit between each seat and the pot.
+- [x] **Mobile layout (5a).** Phones, in either orientation, and small windows get a compact layout. Nothing floats over the table:
+  - **Top bar:** Settings, the hand and blinds, and a ☰ menu holding History, Session, Player Stats, Position Guide and Hand Rankings.
+  - **Table:** fills the middle. Held upright, it becomes a tall oval, and up to six players no seat sits beside the board.
+  - **Dock:** large action buttons at the bottom (a column on the right in landscape), plus a one-line Odds Assistant that expands into the full panel.
+  - **Cards come first:** they scale with the table and may cover the felt. Board cards and yours are about a sixth of the table's width; opponents' face-down cards shrink to markers, and their shown cards are three-quarters size. At showdown, folded hands that are revealed are dimmed less so you can read them. In landscape, the result goes in the button column, clear of your cards.
+  - **Checked:** at 360–393 px wide and 844×390 landscape, with 4, 6 and 9 players, at showdown and in every menu and modal.
 - [x] Keep Settings between sessions (localStorage) and add a close button to the modal.
 - [ ] Keyboard shortcuts at the table (F / C / R), like the drills. (Raise presets moved to Phase 3, Action panel.)
 

@@ -559,6 +559,16 @@ body {
   animation: card-flip-in 0.65s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
 
+/* Showdown: the winning five light up and lift; cards that didn't play fade back */
+.card-face { transition: opacity 0.4s ease, translate 0.4s ease, box-shadow 0.4s ease; }
+.card--win {
+  translate: 0 -6px;
+  border-color: var(--chip-gold);
+  box-shadow: 0 0 0 2px var(--chip-gold), 0 0 14px 3px rgba(245, 158, 11, 0.7);
+  z-index: 1;
+}
+.card--dim { opacity: 0.4; }
+
 /* ── Action panel ────────────────────────────────────────────────────────── */
 .action-panel {
   display: flex;

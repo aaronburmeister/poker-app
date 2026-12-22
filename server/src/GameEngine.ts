@@ -513,6 +513,11 @@ export class GameEngine {
       .map(p => p.name);
   }
 
+  /** Whether the hand that just ended had two or more players left to show down */
+  wentToShowdown(): boolean {
+    return this.phase === 'showdown' && this.contested;
+  }
+
   // ─── Winner determination ─────────────────────────────────────────────────
 
   private determineWinners(): WinnerInfo[] {

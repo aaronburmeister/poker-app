@@ -14,6 +14,7 @@ import { PlayerStatsModal } from './PlayerStatsModal';
 import { SessionSummaryCard } from './SessionSummaryCard';
 import type { SessionData } from '../learning/sessionSummary';
 import { guideFor, type GuideId } from '../learning/positionGuide';
+import { glowFor, showdownWinnerIds, winningCardKeys } from '../learning/winningCards';
 import { DEFAULT_ASPECT, seatSpots } from '../layout/tableLayout';
 import { COMPACT_QUERY, PORTRAIT_QUERY, useMediaQuery } from '../layout/useMediaQuery';
 
@@ -103,8 +104,12 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
       ))}
     </div>
   );
-  // A landscape phone has no room under the board, so results go in the button column
-  const winnersInDock = compact && !tall;
+  // At a showdown the winning five light up and the cards that didn't play fade
+  const winKeys = state.phase === 'showdown' ? winningCardKeys(state.winners) : null;
+  const winnerIds = showdownWinnerIds(state.winners);
+
+  // On a phone, results go in the dock: under the board they would cover the revealed hands
+  const winnersInDock = compact;
 
   const table = (
     <div
@@ -118,7 +123,13 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
       <div className="board-center">
         <div className="community-cards">
           {Array.from({ length: 5 }).map((_, i) => (
-            <CardComponent key={i} card={state.communityCards[i] ?? null} faceDown={i >= state.communityCards.length} animDelay={i * 100} />
+            <CardComponent
+              key={i}
+              card={state.communityCards[i] ?? null}
+              faceDown={i >= state.communityCards.length}
+              animDelay={i * 100}
+              glow={glowFor(state.communityCards[i] ?? null, winKeys, true)}
+            />
           ))}
         </div>
         {pot > 0 && <div className="pot-display">Pot: {fmtChips(pot)}</div>}
@@ -139,6 +150,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
             headsUp={headsUp}
             stats={settings.showStats ? state.playerStats?.[player.id] : undefined}
             onOpenStats={() => setStatsOpen(true)}
+            glowFor={card => glowFor(card, winKeys, winnerIds.has(player.id))}
           />
         </div>
       ))}

@@ -1,7 +1,8 @@
-import type { LastAction, PlayerState, PlayerStats, Position } from '@poker/shared';
+import type { Card, LastAction, PlayerState, PlayerStats, Position } from '@poker/shared';
 import { POSITION_NAMES, statLine } from '@poker/shared';
 import { fmtAf, fmtPct } from '../learning/statsGuide';
 import { GUIDE_BY_ID, guideFor } from '../learning/positionGuide';
+import type { CardGlow } from '../learning/winningCards';
 import { CardComponent } from './CardComponent';
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
   /** Session stats, shown as a HUD line when given */
   stats?: PlayerStats;
   onOpenStats?: () => void;
+  /** Showdown highlight for each hole card */
+  glowFor?: (card: Card | null) => CardGlow;
 }
 
 /**
@@ -53,7 +56,7 @@ function formatActionLabel(action: LastAction): string {
   }
 }
 
-export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp, stats, onOpenStats }: Props) {
+export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp, stats, onOpenStats, glowFor }: Props) {
   const isFolded = player.status === 'folded';
   const isAllIn = player.status === 'all-in';
   const isOut = player.status === 'sitting-out';
@@ -97,7 +100,7 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp,
           </>
         ) : (
           player.cards.map((c, i) => (
-            <CardComponent key={i} card={c} faceDown={c === null} small />
+            <CardComponent key={i} card={c} faceDown={c === null} small glow={glowFor?.(c)} />
           ))
         )}
       </div>

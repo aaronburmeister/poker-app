@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import type { BotPersonalityId, RoomOptions } from '@poker/shared';
+import type { BotDifficulty, BotPersonalityId, RoomOptions } from '@poker/shared';
 import { addStats, EMPTY_STATS, readStyle, tallyHand, type PlayerStats } from '@poker/shared';
 import { GameEngine } from '../GameEngine';
 import { BotPlayer } from '../BotPlayer';
@@ -33,7 +33,9 @@ function mulberry32(seed: number): () => number {
  * Play `hands` hands, resetting stacks each hand (cash-game style), and total the stats.
  * As in a real room, bots see everyone's stats so far and adjust to them.
  */
-function simulate(lineup: BotPersonalityId[], hands: number): Map<BotPersonalityId, PlayerStats> {
+function simulate(
+  lineup: BotPersonalityId[], hands: number, difficulty: BotDifficulty,
+): Map<BotPersonalityId, PlayerStats> {
   const bot = new BotPlayer();
   const ids = lineup.map((p, i) => `${p}#${i}`);
   const totals = new Map(ids.map(id => [id, { ...EMPTY_STATS }]));
@@ -51,7 +53,7 @@ function simulate(lineup: BotPersonalityId[], hands: number): Map<BotPersonality
       const personality = id.split('#')[0] as BotPersonalityId;
       const state = engine.getStateForPlayer(id);
       state.playerStats = Object.fromEntries(totals);
-      engine.handleAction(id, bot.decide(state, id, personality));
+      engine.handleAction(id, bot.decide(state, id, personality, difficulty));
     }
     const tally = tallyHand(engine.getHandLog(), engine.getDealtInIds());
     for (const [id, s] of Object.entries(tally)) totals.set(id, addStats(totals.get(id)!, s));
@@ -67,12 +69,14 @@ function simulate(lineup: BotPersonalityId[], hands: number): Map<BotPersonality
   return byPersonality;
 }
 
-describe('bot personalities, as read by the opponent HUD (6-handed)', () => {
+// Personality is what a bot plays and difficulty is how well, so every personality should
+// read as itself at every difficulty
+describe.each<BotDifficulty>(['easy', 'medium', 'hard'])('bot personalities at %s, as read by the opponent HUD (6-handed)', difficulty => {
   let stats: Map<BotPersonalityId, PlayerStats>;
 
   beforeAll(() => {
     vi.spyOn(Math, 'random').mockImplementation(mulberry32(20261221));
-    stats = simulate(LINEUP, HANDS);
+    stats = simulate(LINEUP, HANDS, difficulty);
   });
   afterAll(() => { vi.restoreAllMocks(); });
 

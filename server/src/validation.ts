@@ -2,7 +2,7 @@ import type {
   BlindLevel, BotDifficulty, BotPersonalityId, PlayerAction, PlayerPreferences, RoomOptions,
   SeatCredentials,
 } from '@poker/shared';
-import { PERSONALITIES } from '@poker/shared';
+import { BOT_DIFFICULTIES, PERSONALITIES } from '@poker/shared';
 
 /**
  * Everything arriving over the socket is untrusted: these parse it into well-formed
@@ -90,8 +90,9 @@ export function parseRoomOptions(v: unknown): RoomOptions {
 }
 
 export function parseDifficulty(v: unknown): BotDifficulty {
-  if (v !== 'easy') throw new Error('Invalid bot difficulty');
-  return v;
+  const found = BOT_DIFFICULTIES.find(d => d.id === v);
+  if (!found) throw new Error('Invalid bot difficulty');
+  return found.id;
 }
 
 export function parsePersonality(v: unknown): BotPersonalityId {

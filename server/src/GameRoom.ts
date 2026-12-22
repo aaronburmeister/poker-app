@@ -3,7 +3,7 @@ import type {
   BotDifficulty, BotPersonalityId, GameOverInfo, GameState, PlayerAction, PlayerPreferences,
   PlayerStats, RoomOptions, Standing,
 } from '@poker/shared';
-import { addStats, EMPTY_STATS, tallyHand } from '@poker/shared';
+import { addStats, DEFAULT_BOT_DIFFICULTY, EMPTY_STATS, tallyHand } from '@poker/shared';
 import { GameEngine } from './GameEngine';
 import { BotPlayer } from './BotPlayer';
 
@@ -14,6 +14,7 @@ interface RoomPlayer {
   isBot: boolean;
   chips: number;
   personality?: BotPersonalityId;
+  difficulty?: BotDifficulty;
   /** Secret that lets a human reclaim this seat after a refresh. Never sent to other players. */
   token: string;
   preferences: PlayerPreferences;
@@ -22,7 +23,11 @@ interface RoomPlayer {
 }
 
 export interface RoomTiming {
-  /** Pause before a bot acts */
+  /**
+   * How long bots take, as the time of an average decision. Each decision's thinking time
+   * (bot/timing.ts) is scaled by this ÷ 1200; quick folds are shorter, big calls longer.
+   * Also the pause before a bot whose decision failed checks or folds.
+   */
   botDelayMs: number;
   /** Pause after a hand ends before the next one is dealt */
   nextHandDelayMs: number;
@@ -123,7 +128,7 @@ export class GameRoom {
     return { playerId: player.id, token: player.token };
   }
 
-  addBot(requesterId: string, _difficulty: BotDifficulty): void {
+  addBot(requesterId: string, difficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY): void {
     this.assertHost(requesterId, 'add bots');
     this.assertInLobby('add bots');
     if (this.players.length >= this.options.maxPlayers) throw new Error('Room is full');
@@ -136,6 +141,7 @@ export class GameRoom {
       isBot: true,
       chips: this.options.startingChips,
       personality: randomPersonality(),
+      difficulty,
       token: '',
       preferences: DEFAULT_PREFERENCES,
       away: false,
@@ -171,6 +177,15 @@ export class GameRoom {
       this.stats.delete(botId);
     }
     player.personality = personality;
+    this.changed();
+  }
+
+  setBotDifficulty(requesterId: string, botId: string, difficulty: BotDifficulty): void {
+    this.assertHost(requesterId, 'change bot difficulty');
+    this.assertInLobby('change bot difficulty');
+    const player = this.players.find(p => p.id === botId && p.isBot);
+    if (!player) throw new Error('Bot not found');
+    player.difficulty = difficulty;
     this.changed();
   }
 
@@ -319,7 +334,7 @@ export class GameRoom {
     this.onStateChange?.();
   }
 
-  /** Bots act after a short pause; disconnected humans are auto-played after a grace period */
+  /** Bots act after thinking it over; disconnected humans are auto-played after a grace period */
   private scheduleTurn(): void {
     const engine = this.engine!;
     const currentId = engine.getCurrentPlayerId();
@@ -338,8 +353,7 @@ export class GameRoom {
     let delay: number;
     let act: () => void;
     if (player.isBot) {
-      delay = this.timing.botDelayMs;
-      act = () => this.playBotTurn(currentId);
+      ({ delay, act } = this.planBotTurn(player));
     } else {
       delay = player.away ? this.timing.awayActDelayMs : this.timing.disconnectGraceMs;
       act = () => { player.away = true; this.autoAct(currentId); };
@@ -355,15 +369,29 @@ export class GameRoom {
     }, delay);
   }
 
-  private playBotTurn(botId: string): void {
-    const engine = this.engine!;
-    const player = this.players.find(p => p.id === botId);
+  /**
+   * Decide a bot's move as its turn starts, then act once its thinking time has passed. The
+   * state it decides from includes everyone's session stats, which Expert bots use to read
+   * their opponents (the same numbers as the HUD). If the turn has moved on by then, the
+   * timer does nothing (see scheduleTurn).
+   */
+  private planBotTurn(player: RoomPlayer): { delay: number; act: () => void } {
+    const botId = player.id;
     try {
-      // Decide at the moment of acting, from the current state. It includes everyone's
-      // session stats, which bots use to read their opponents (the same numbers as the HUD).
-      const state = this.getStateForPlayer(botId);
-      const action = this.bot.decide(state, botId, player?.personality ?? 'tag');
-      engine.handleAction(botId, action);
+      const { action, thinkMs } = this.bot.think(
+        this.getStateForPlayer(botId), botId, player.personality ?? 'tag', player.difficulty ?? DEFAULT_BOT_DIFFICULTY,
+      );
+      const delay = Math.round(thinkMs * this.timing.botDelayMs / DEFAULT_TIMING.botDelayMs);
+      return { delay, act: () => this.applyBotAction(botId, action) };
+    } catch (err) {
+      console.error(`Bot ${botId} decision failed; falling back to check/fold:`, err);
+      return { delay: this.timing.botDelayMs, act: () => this.autoAct(botId) };
+    }
+  }
+
+  private applyBotAction(botId: string, action: PlayerAction): void {
+    try {
+      this.engine!.handleAction(botId, action);
     } catch (err) {
       console.error(`Bot ${botId} action failed; falling back to check/fold:`, err);
       this.autoAct(botId);
@@ -555,6 +583,7 @@ export class GameRoom {
         isSmallBlind: false,
         isBigBlind: false,
         personality: p.personality,
+        difficulty: p.difficulty,
       })),
       communityCards: [],
       pots: [],

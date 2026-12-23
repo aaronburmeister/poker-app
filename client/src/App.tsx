@@ -110,7 +110,18 @@ export default function App() {
 
     if (loadSeat() && !socket.connected) socket.connect();
 
+    // Phones drop the connection in the background. Coming back, reconnect now instead of
+    // waiting out the retry delay (disconnect() first: connect() does nothing mid-retry).
+    function onReturn() {
+      if (document.visibilityState !== 'visible' || socket.connected || !loadSeat()) return;
+      socket.disconnect().connect();
+    }
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('online', onReturn);
+
     return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('online', onReturn);
       socket.off('connect', onConnect);
       socket.off('game_state');
       socket.off('error');

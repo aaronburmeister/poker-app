@@ -24,10 +24,10 @@ All bugs from the December 2026 code review are fixed. Each one has a regression
 - [x] **Game over**: a `finished` phase with final standings, and a host **Rematch** that resets stacks.
 - [x] Bots can't be removed, renamed or reconfigured during a game.
 - [x] A bot whose decision throws checks or folds instead of freezing the table. The room now owns all of its timers.
-- [x] Disconnects: **refreshing reclaims your seat** (a token is kept in sessionStorage). A disconnected player's turn is auto-checked or folded after a 15 s grace period, then played instantly while they stay away. There's deliberately no turn timer for connected players, so learners can take their time.
+- [x] Disconnects: **refreshing reclaims your seat** (a token is kept in sessionStorage). A disconnected player's turn is auto-checked or folded after a 15 s grace period, then played instantly while they stay away. If no humans are connected, the whole game pauses until one is back. There's deliberately no turn timer for connected players, so learners can take their time.
 - [x] Every socket message is validated (`server/src/validation.ts`).
 - [x] Bots count towards `maxPlayers`.
-- [x] Rooms are deleted 60 s after the last human disconnects. Players can **Leave** from the lobby and from the game-over screen. Host duties pass to another human if the host leaves or disconnects.
+- [x] Rooms are deleted 15 minutes after the last human disconnects (it was 60 s, which lost games when a phone locked or switched apps). Coming back to the tab reconnects right away. A server restart or deploy still ends every game. Players can **Leave** from the lobby and from the game-over screen. Host duties pass to another human if the host leaves or disconnects.
 
 ### Client
 - [x] The raise slider resets for each decision and always sends a legal amount.

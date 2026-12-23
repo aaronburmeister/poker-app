@@ -269,6 +269,66 @@ describe('GameRoom — disconnects', () => {
   });
 });
 
+describe('GameRoom — pausing while no humans are connected', () => {
+  const TEN_MINUTES = 10 * 60_000;
+
+  function humanAndBots() {
+    const room = new GameRoom('ROOM01', 'sock', 'Host', OPTS);
+    room.addBot(room.hostId, 'medium');
+    room.addBot(room.hostId, 'medium');
+    const token = room.hostToken;
+    room.startGame(room.hostId);
+    return { room, hostId: room.hostId, token };
+  }
+  const snapshot = (room: GameRoom) => {
+    const s = room.getStateForPlayer(room.hostId);
+    return { hand: s.handNumber, phase: s.phase, log: s.handLog.length, chips: s.players.map(p => p.chips) };
+  };
+
+  it("holds the player's turn instead of folding it", () => {
+    const { room, hostId, token } = humanAndBots();
+    for (let i = 0; i < 100 && currentId(room) !== hostId; i++) vi.advanceTimersByTime(500);
+    expect(currentId(room)).toBe(hostId);
+    room.handleDisconnect(hostId, 'sock');
+    const before = snapshot(room);
+    vi.advanceTimersByTime(TEN_MINUTES);
+    expect(snapshot(room)).toEqual(before);
+
+    room.handleReconnect(hostId, token, 'sock-2');
+    expect(currentId(room)).toBe(hostId);
+    room.handleAction(hostId, { type: 'FOLD' });
+  });
+
+  it("holds a bot's turn, and the bot acts after the player returns", () => {
+    const { room, hostId, token } = humanAndBots();
+    if (currentId(room) === hostId) room.handleAction(hostId, { type: 'CALL' });
+    expect(currentId(room)).not.toBe(hostId);
+    room.handleDisconnect(hostId, 'sock');
+    const before = snapshot(room);
+    vi.advanceTimersByTime(TEN_MINUTES);
+    expect(snapshot(room)).toEqual(before);
+
+    room.handleReconnect(hostId, token, 'sock-2');
+    vi.advanceTimersByTime(MAX_THINK_MS);
+    expect(snapshot(room).log).toBeGreaterThan(before.log);
+  });
+
+  it('deals no new hand until someone is back', () => {
+    const { room, hostId, guestId, guestToken } = twoHumans();
+    room.startGame(hostId);
+    room.handleAction(currentId(room), { type: 'FOLD' });
+    expect(room.getPhase()).toBe('showdown');
+    room.handleDisconnect(hostId, 'host-sock');
+    room.handleDisconnect(guestId, 'guest-sock');
+    vi.advanceTimersByTime(TEN_MINUTES);
+    expect(room.getPhase()).toBe('showdown');
+
+    room.handleReconnect(guestId, guestToken, 'guest-sock-2');
+    vi.advanceTimersByTime(DEFAULT_TIMING.nextHandDelayMs);
+    expect(room.getStateForPlayer(guestId).handNumber).toBe(2);
+  });
+});
+
 describe('GameRoom — dealer button', () => {
   it('moves to the seat after a dealer who busted', () => {
     const room = new GameRoom('ROOM01', 'h', 'A', OPTS);

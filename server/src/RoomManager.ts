@@ -16,10 +16,17 @@ interface SeatEntry {
 export interface RoomManagerOptions {
   /** Called whenever a room's state changes so the server can broadcast it */
   onRoomChange?: (roomCode: string) => void;
-  /** How long a room with no connected humans survives (time for a refresh to reconnect) */
+  /** How long a room with no connected humans survives, paused, for someone to come back */
   emptyRoomTtlMs?: number;
   roomTiming?: Partial<RoomTiming>;
 }
+
+/**
+ * Phones drop the connection when the screen locks or the browser is in the background, so
+ * this is long enough to come back from that. It also matches how long the host (Render's
+ * free plan) runs without traffic before stopping the server.
+ */
+export const DEFAULT_EMPTY_ROOM_TTL_MS = 15 * 60_000;
 
 export class RoomManager {
   private rooms = new Map<string, GameRoom>();
@@ -32,7 +39,7 @@ export class RoomManager {
 
   constructor(opts: RoomManagerOptions = {}) {
     this.onRoomChange = opts.onRoomChange ?? (() => {});
-    this.emptyRoomTtlMs = opts.emptyRoomTtlMs ?? 60_000;
+    this.emptyRoomTtlMs = opts.emptyRoomTtlMs ?? DEFAULT_EMPTY_ROOM_TTL_MS;
     this.roomTiming = opts.roomTiming ?? {};
   }
 
@@ -57,6 +64,7 @@ export class RoomManager {
     this.leaveCurrentSeat(socketId);
     const { playerId, token } = room.addPlayer(socketId, playerName);
     this.socketIndex.set(socketId, { playerId, roomCode: room.roomCode });
+    this.cancelCleanup(room.roomCode);
     return { roomCode: room.roomCode, playerId, token };
   }
 
@@ -68,6 +76,7 @@ export class RoomManager {
     }
     room.handleReconnect(seat.playerId, seat.token, socketId);
     this.socketIndex.set(socketId, { playerId: seat.playerId, roomCode: room.roomCode });
+    this.cancelCleanup(room.roomCode);
   }
 
   /** The socket's player chose to leave their room */
@@ -135,5 +144,11 @@ export class RoomManager {
         this.rooms.delete(code);
       }
     }, this.emptyRoomTtlMs));
+  }
+
+  /** Someone is back: the next time the room empties, it gets the full grace period again */
+  private cancelCleanup(roomCode: string): void {
+    clearTimeout(this.cleanupTimers.get(roomCode));
+    this.cleanupTimers.delete(roomCode);
   }
 }

@@ -35,7 +35,10 @@ export interface RoomTiming {
   nextHandDelayMs: number;
   /** Longer pause after a showdown, to read the revealed hands and the winning five */
   showdownDelayMs: number;
-  /** How long a disconnected player's turn waits for them before auto check/fold */
+  /**
+   * How long a disconnected player's turn waits for them before auto check/fold, while
+   * other humans are playing. With no humans connected the game pauses instead.
+   */
   disconnectGraceMs: number;
   /** Delay before auto-acting for a player already marked away */
   awayActDelayMs: number;
@@ -338,8 +341,7 @@ export class GameRoom {
   destroy(): void {
     this.destroyed = true;
     this.clearTurnTimer();
-    if (this.nextHandTimer) clearTimeout(this.nextHandTimer);
-    this.nextHandTimer = null;
+    this.clearNextHandTimer();
     this.onStateChange = null;
   }
 
@@ -349,9 +351,15 @@ export class GameRoom {
   private changed(): void {
     if (this.destroyed) return;
     if (this.engine) {
-      if (this.engine.getPhase() === 'showdown') {
+      const showdown = this.engine.getPhase() === 'showdown';
+      if (showdown) this.tallyStats();
+      if (!this.hasConnectedHumans()) {
+        // Nobody is here: pause, so the bots don't play on and blind them out.
+        // Reconnecting calls changed() again, which restarts the right timer.
         this.clearTurnTimer();
-        this.tallyStats();
+        this.clearNextHandTimer();
+      } else if (showdown) {
+        this.clearTurnTimer();
         this.scheduleNextHand();
       } else {
         this.scheduleTurn();
@@ -449,6 +457,11 @@ export class GameRoom {
     if (this.turnTimer) clearTimeout(this.turnTimer);
     this.turnTimer = null;
     this.turnTimerKey = null;
+  }
+
+  private clearNextHandTimer(): void {
+    if (this.nextHandTimer) clearTimeout(this.nextHandTimer);
+    this.nextHandTimer = null;
   }
 
   private scheduleNextHand(): void {

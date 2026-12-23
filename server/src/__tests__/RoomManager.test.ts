@@ -32,6 +32,30 @@ describe('RoomManager', () => {
     expect(manager.seatOf('s2').playerId).toBe(seat.playerId);
   });
 
+  it('keeps an empty room for 15 minutes by default', () => {
+    const manager = new RoomManager();
+    const seat = manager.createRoom('s1', 'Host', OPTS);
+    manager.handleDisconnect('s1');
+    vi.advanceTimersByTime(15 * 60_000 - 1);
+    expect(manager.getRoom(seat.roomCode)).toBeDefined();
+    vi.advanceTimersByTime(1);
+    expect(manager.getRoom(seat.roomCode)).toBeUndefined();
+  });
+
+  it('a second disconnect gets the full TTL again', () => {
+    const manager = new RoomManager({ emptyRoomTtlMs: 1000 });
+    const seat = manager.createRoom('s1', 'Host', OPTS);
+    manager.handleDisconnect('s1');
+    vi.advanceTimersByTime(100);
+    manager.rejoinRoom(seat, 's2');
+    vi.advanceTimersByTime(800);
+    manager.handleDisconnect('s2');
+    vi.advanceTimersByTime(999);
+    expect(manager.getRoom(seat.roomCode)).toBeDefined();
+    vi.advanceTimersByTime(1);
+    expect(manager.getRoom(seat.roomCode)).toBeUndefined();
+  });
+
   it('broadcasts room changes through the callback', () => {
     const onRoomChange = vi.fn();
     const manager = new RoomManager({ onRoomChange });

@@ -1,4 +1,5 @@
-import type { GameState, PlayerStats } from '@poker/shared';
+import type { PlayerStats } from '../stats';
+import type { GameState } from '../types';
 
 /**
  * How a player tends to play, from their session stats: the same numbers the HUD shows.

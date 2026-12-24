@@ -1,4 +1,6 @@
-import { comboCount, REFERENCE_RANGES, RANKS_HIGH_TO_LOW, type RangeId, type Rank } from '@poker/shared';
+import type { Position } from '../positions';
+import { comboCount, openingRangeFor, rangeFraction, RANKS_HIGH_TO_LOW, REFERENCE_RANGES, type RangeId } from '../ranges';
+import type { Rank } from '../types';
 
 /**
  * Every starting hand ranked from best to worst, so a bot can say "play the top 20%".
@@ -88,4 +90,18 @@ export function topRange(fraction: number): Set<string> {
     topCache.set(f, range);
   }
   return range;
+}
+
+const widthCache = new Map<string, number>();
+
+/** Share of hands the Position Guide opens from a seat (the big blind gets a stand-in) */
+export function seatWidth(position: Position | undefined, headsUp: boolean): number {
+  const cacheKey = `${position}:${headsUp}`;
+  let w = widthCache.get(cacheKey);
+  if (w === undefined) {
+    const chart = position ? openingRangeFor(position, headsUp) : null;
+    w = rangeFraction((chart ?? (headsUp ? REFERENCE_RANGES.BB_DEFEND : REFERENCE_RANGES.CO)).hands);
+    widthCache.set(cacheKey, w);
+  }
+  return w;
 }

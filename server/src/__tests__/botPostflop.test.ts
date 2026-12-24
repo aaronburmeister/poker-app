@@ -3,10 +3,7 @@ import type { BotPersonalityId, Card, PlayerAction, Rank, RoomOptions, Suit } fr
 import { GameEngine } from '../GameEngine';
 import { Deck } from '../Deck';
 import { BotPlayer } from '../BotPlayer';
-import { flushDraw, hasDraw, openEnded } from '../bot/draws';
-import { combosOfRange } from '../bot/equity';
-import { topRange } from '../bot/handRanking';
-import { narrow, readHand } from '../bot/reads';
+import { combosOfRange, flushDraw, hasDraw, narrow, openEnded, readHand, topRange } from '@poker/shared';
 
 const OPTS: RoomOptions = {
   maxPlayers: 9, smallBlind: 10, bigBlind: 20, startingChips: 1000,

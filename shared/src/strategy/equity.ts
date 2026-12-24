@@ -1,11 +1,11 @@
-import type { Card, Rank, Suit } from '@poker/shared';
-import { RANKS_HIGH_TO_LOW } from '@poker/shared';
+import { RANKS_HIGH_TO_LOW } from '../ranges';
+import type { Card, Rank, Suit } from '../types';
 import { scoreHand } from './fastEval';
 
 /**
  * Monte Carlo equity: deal each opponent a hand from their assumed range, run out the
- * board, and count how often we win (a split counts as our share). Uses Math.random so
- * seeded test runs stay deterministic.
+ * board, and count how often we win (a split counts as our share). Uses Math.random unless
+ * given another source, so seeded runs stay deterministic.
  */
 
 const SUITS: Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
@@ -41,8 +41,8 @@ export function combosOfRange(range: Set<string>): Combo[] {
   return combos;
 }
 
-function pick<T>(items: T[]): T {
-  return items[Math.floor(Math.random() * items.length)];
+function pick<T>(items: T[], random: () => number): T {
+  return items[Math.floor(random() * items.length)];
 }
 
 /**
@@ -65,6 +65,7 @@ export function estimateEquityVsCombos(
   board: Card[],
   opponentCombos: Combo[][],
   iterations = 400,
+  random: () => number = Math.random,
 ): number {
   const known = new Set([...myCards, ...board].map(cardId));
   const live = FULL_DECK.filter(c => !known.has(cardId(c)));
@@ -82,14 +83,14 @@ export function estimateEquityVsCombos(
       let hand: Card[] | undefined;
       // A few tries to find a combo that doesn't clash with cards already dealt this run
       for (let t = 0; t < 8 && !hand && combos.length > 0; t++) {
-        const c = pick(combos);
+        const c = pick(combos, random);
         if (!used.has(cardId(c[0])) && !used.has(cardId(c[1]))) hand = c;
       }
       if (!hand) {
         const free = live.filter(c => !used.has(cardId(c)));
         if (free.length < 2) { ok = false; break; }
-        const a = pick(free);
-        const b = pick(free.filter(c => c !== a));
+        const a = pick(free, random);
+        const b = pick(free.filter(c => c !== a), random);
         hand = [a, b];
       }
       hand.forEach(c => used.add(cardId(c)));
@@ -99,7 +100,7 @@ export function estimateEquityVsCombos(
 
     const runout = [...board];
     while (runout.length < 5) {
-      const c = pick(live);
+      const c = pick(live, random);
       if (used.has(cardId(c))) continue;
       used.add(cardId(c));
       runout.push(c);

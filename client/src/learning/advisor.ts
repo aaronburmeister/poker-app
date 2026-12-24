@@ -1,14 +1,17 @@
 import type { Card, GameState, PlayerState, Position, Rank, Suit } from '@poker/shared';
 import {
-  getBestHand, compareHands, HandRank, handKey, openingRangeFor, REFERENCE_RANGES, type ReferenceRange,
+  cardId, compareHands, estimateEquityVsCombos, getBestHand, HandRank, handKey, hasDraw, openingRangeFor,
+  REFERENCE_RANGES, scoreHand, type Combo, type ReferenceRange,
 } from '@poker/shared';
+import { callingRanges, readOpponents, type OpponentRange } from './opponentRanges';
 import { preflopPositionAdvice } from './positionAdvice';
 import { raiseName, readPreflopAction, reraiseAdvice, strengthLevel } from './preflopAction';
 
 /**
- * The Odds Assistant's analysis: hand strength, equity estimates, pot odds and a
- * recommended action for the player whose turn it is. Pure functions only, so the
- * same advice can drive the live panel and the post-hand review.
+ * The Odds Assistant's analysis: hand strength, simulated equity against the hands
+ * opponents are likely to hold, pot odds and a recommended action for the player whose
+ * turn it is. Pure functions only (the simulation is seeded from the spot, so the same
+ * spot always gets the same numbers), so the live panel and the post-hand review agree.
  */
 
 // ── Deck ─────────────────────────────────────────────────────────────────────
@@ -23,122 +26,6 @@ const RANK_VALUE: Record<Rank, number> = {
 
 const RANK_CHAR: Record<number, string> = {
   14:'A',13:'K',12:'Q',11:'J',10:'T',9:'9',8:'8',7:'7',6:'6',5:'5',4:'4',3:'3',2:'2',
-};
-
-// Approximate HU equity for made hands vs one random opponent.
-// Tuple index: 0 = flop (2 cards to come), 1 = turn (1 card to come), 2 = river (final).
-// Drawing hands (pair, high card) use the outs formula instead.
-const MADE_HAND_BASE_EQUITY: Partial<Record<HandRank, [number, number, number]>> = {
-  [HandRank.STRAIGHT_FLUSH]: [99, 99, 99],
-  [HandRank.FOUR_OF_A_KIND]: [98, 98, 98],
-  [HandRank.FULL_HOUSE]:     [94, 96, 96],
-  [HandRank.FLUSH]:          [82, 86, 85],
-  [HandRank.STRAIGHT]:       [79, 83, 82],
-  [HandRank.THREE_OF_A_KIND]:[73, 74, 73],
-  [HandRank.TWO_PAIR]:       [62, 65, 64],
-};
-const TOP_PAIR_BASE_EQUITY: [number, number, number] = [68, 70, 69];
-
-// ── Preflop HU equity lookup ──────────────────────────────────────────────────
-// Heads-up equity vs one random opponent for all 169 canonical starting hands.
-// Values sourced from simulation data (±1% for premium hands, ±3% for weak hands).
-// Used in place of a coarse tier table so the multiway formula has an accurate base.
-
-const PREFLOP_HU_EQUITY: Record<string, number> = {
-  // Pairs
-  'AA':85,'KK':82,'QQ':80,'JJ':77,'TT':75,'99':72,'88':69,'77':66,'66':63,'55':60,'44':57,'33':54,'22':51,
-  // Ace-high suited
-  'AKs':67,'AQs':66,'AJs':65,'ATs':64,'A9s':63,'A8s':62,'A7s':61,'A6s':60,'A5s':60,'A4s':59,'A3s':58,'A2s':57,
-  // Ace-high offsuit
-  'AKo':65,'AQo':64,'AJo':63,'ATo':61,'A9o':59,'A8o':58,'A7o':57,'A6o':56,'A5o':56,'A4o':55,'A3o':54,'A2o':53,
-  // King-high suited
-  'KQs':63,'KJs':62,'KTs':61,'K9s':59,'K8s':57,'K7s':56,'K6s':55,'K5s':54,'K4s':53,'K3s':52,'K2s':51,
-  // King-high offsuit
-  'KQo':61,'KJo':60,'KTo':58,'K9o':56,'K8o':54,'K7o':53,'K6o':52,'K5o':51,'K4o':50,'K3o':49,'K2o':48,
-  // Queen-high suited
-  'QJs':60,'QTs':59,'Q9s':57,'Q8s':55,'Q7s':53,'Q6s':52,'Q5s':51,'Q4s':50,'Q3s':49,'Q2s':48,
-  // Queen-high offsuit
-  'QJo':58,'QTo':56,'Q9o':54,'Q8o':52,'Q7o':50,'Q6o':49,'Q5o':48,'Q4o':47,'Q3o':46,'Q2o':45,
-  // Jack-high suited
-  'JTs':58,'J9s':56,'J8s':54,'J7s':52,'J6s':50,'J5s':49,'J4s':48,'J3s':47,'J2s':46,
-  // Jack-high offsuit
-  'JTo':56,'J9o':53,'J8o':51,'J7o':49,'J6o':47,'J5o':46,'J4o':45,'J3o':44,'J2o':43,
-  // Ten-high suited
-  'T9s':56,'T8s':54,'T7s':51,'T6s':49,'T5s':47,'T4s':46,'T3s':45,'T2s':44,
-  // Ten-high offsuit
-  'T9o':53,'T8o':51,'T7o':48,'T6o':46,'T5o':44,'T4o':43,'T3o':42,'T2o':41,
-  // Nine-high suited
-  '98s':53,'97s':51,'96s':49,'95s':47,'94s':45,'93s':42,'92s':40,
-  // Nine-high offsuit
-  '98o':50,'97o':48,'96o':46,'95o':44,'94o':41,'93o':38,'92o':36,
-  // Eight-high suited
-  '87s':51,'86s':49,'85s':47,'84s':45,'83s':41,'82s':39,
-  // Eight-high offsuit
-  '87o':48,'86o':46,'85o':43,'84o':41,'83o':38,'82o':35,
-  // Seven-high suited
-  '76s':49,'75s':47,'74s':44,'73s':41,'72s':38,
-  // Seven-high offsuit
-  '76o':46,'75o':43,'74o':41,'73o':37,'72o':34,
-  // Six-high suited
-  '65s':48,'64s':45,'63s':42,'62s':39,
-  // Six-high offsuit
-  '65o':45,'64o':42,'63o':39,'62o':36,
-  // Five-high suited
-  '54s':46,'53s':43,'52s':40,
-  // Five-high offsuit
-  '54o':43,'53o':40,'52o':37,
-  // Four-high suited
-  '43s':44,'42s':41,
-  // Four-high offsuit
-  '43o':41,'42o':38,
-  // Three-high
-  '32s':42,'32o':38,
-};
-
-// ── Preflop range-equity adjustment ──────────────────────────────────────────
-// As bet level rises the opponent's range tightens. Medium hands lose equity
-// disproportionately (dominated kickers, coin-flips with premium pairs).
-// betLevel 0 = blinds / no raise | 1 = open raise | 2 = 3-bet | 3 = 4-bet | 4 = 5-bet+
-// (a very big raise counts as a higher level: see strengthLevel in preflopAction.ts)
-
-const RANGE_EQUITY_FACTOR: Record<'Premium' | 'Strong' | 'Playable' | 'Speculative' | 'Weak',
-  readonly [number, number, number, number, number]> = {
-  //          [  0,     1,    2-3bet, 3-4bet, 4-5bet+]
-  Premium:    [1.00,  1.00,   0.82,   0.68,   0.56],
-  Strong:     [1.00,  0.97,   0.72,   0.57,   0.44],
-  Playable:   [1.00,  0.95,   0.62,   0.48,   0.35],
-  Speculative:[1.00,  0.90,   0.53,   0.39,   0.27],
-  Weak:       [1.00,  0.85,   0.45,   0.31,   0.20],
-};
-
-// Per-hand overrides for top pairs, which diverge heavily from their tier average.
-// AA gains equity vs tighter ranges; KK/QQ face AA/KK more frequently.
-const PAIR_RANGE_FACTOR: Record<number, readonly [number, number, number, number, number]> = {
-  14: [1.00, 1.00, 1.05, 1.10, 1.15],  // AA — benefits from tight ranges
-  13: [1.00, 1.00, 0.93, 0.85, 0.72],  // KK — solid until 5-bet (faces AA)
-  12: [1.00, 1.00, 0.81, 0.63, 0.50],  // QQ — faces AA/KK significantly at 4-bet+
-};
-
-function calcRangeEquity(
-  tier: 'Premium' | 'Strong' | 'Playable' | 'Speculative' | 'Weak',
-  equityVsRandom: number,
-  betLevel: number,
-  isPair: boolean,
-  pairRank: number,
-): number {
-  if (betLevel <= 1) return equityVsRandom;
-  const pairFactors = isPair ? PAIR_RANGE_FACTOR[pairRank] : undefined;
-  const factor = pairFactors
-    ? (pairFactors[betLevel] ?? 1.0)
-    : (RANGE_EQUITY_FACTOR[tier][betLevel] ?? 1.0);
-  return Math.min(Math.round(equityVsRandom * factor), 99);
-}
-
-// Range label shown in the panel when facing raised aggression
-export const BET_LEVEL_LABEL: Record<number, string> = {
-  2: 'vs a typical range of TT+, AK, AJs+',
-  3: 'vs a typical range of QQ+, AK',
-  4: 'vs a typical range of KK+',
 };
 
 // ── Static preflop hand tier matrix ──────────────────────────────────────────
@@ -234,19 +121,11 @@ type ImpliedOddsProfile = 'draw' | 'dominated' | 'neutral';
 export interface PreflopStrength {
   tier: PreflopTier;
   label: string;
-  equityVsRandom: number;
   impliedOddsProfile: ImpliedOddsProfile;
-  isPair: boolean;
-  pairRank: number;   // numeric rank of the pair (0 if not a pair)
-  hiCard: number;     // numeric rank of the higher hole card
-  loCard: number;     // numeric rank of the lower hole card
 }
 
 function getPreflopStrength(cards: Card[]): PreflopStrength {
-  if (cards.length < 2) return {
-    tier: 'Weak', label: '—', equityVsRandom: 0, impliedOddsProfile: 'neutral',
-    isPair: false, pairRank: 0, hiCard: 0, loCard: 0,
-  };
+  if (cards.length < 2) return { tier: 'Weak', label: '—', impliedOddsProfile: 'neutral' };
   const [a, b] = cards;
   const v1 = RANK_VALUE[a.rank], v2 = RANK_VALUE[b.rank];
   const hi = Math.max(v1, v2), lo = Math.min(v1, v2);
@@ -260,8 +139,6 @@ function getPreflopStrength(cards: Card[]): PreflopStrength {
     : `${RANK_CHAR[hi]}${RANK_CHAR[lo]}${s}`;
 
   const key = isPair ? `${RANK_CHAR[hi]}${RANK_CHAR[hi]}` : `${RANK_CHAR[hi]}${RANK_CHAR[lo]}${s}`;
-  const equityVsRandom = PREFLOP_HU_EQUITY[key] ?? 40;
-
   const tier: PreflopTier = PREFLOP_STATIC_TIER[key] ?? 'Weak';
 
   // Pocket pairs and suited connectors/one-gappers have good implied odds (set mining,
@@ -277,7 +154,7 @@ function getPreflopStrength(cards: Card[]): PreflopStrength {
     impliedOddsProfile = 'neutral';
   }
 
-  return { tier, label, equityVsRandom, impliedOddsProfile, isPair, pairRank: isPair ? hi : 0, hiCard: hi, loCard: lo };
+  return { tier, label, impliedOddsProfile };
 }
 
 
@@ -339,26 +216,28 @@ export function getHandDistribution(myCards: Card[], community: Card[]): HandDis
   const knownSet = new Set(known.map(c => `${c.rank}${c.suit}`));
   const unseen = FULL_DECK.filter(c => !knownSet.has(`${c.rank}${c.suit}`));
 
+  // The fast scorer puts the hand category above 16^5
+  const rankOf = (cards: Card[]) => Math.floor(scoreHand(cards) / 16 ** 5);
   const tally = new Array<number>(9).fill(0);
   let total = 0;
 
   if (community.length === 4) {
     // Turn: one card to come
     for (const card of unseen) {
-      tally[getBestHand([...known, card]).rank]++;
+      tally[rankOf([...known, card])]++;
       total++;
     }
   } else if (community.length === 3) {
     // Flop: two cards to come — enumerate pairs
     for (let i = 0; i < unseen.length - 1; i++) {
       for (let j = i + 1; j < unseen.length; j++) {
-        tally[getBestHand([...known, unseen[i], unseen[j]]).rank]++;
+        tally[rankOf([...known, unseen[i], unseen[j]])]++;
         total++;
       }
     }
   } else {
     // River: hand is final
-    tally[getBestHand(known).rank]++;
+    tally[rankOf(known)]++;
     total = 1;
   }
 
@@ -368,20 +247,28 @@ export function getHandDistribution(myCards: Card[], community: Card[]): HandDis
   })).filter(d => d.pct > 0).sort((a, b) => b.pct - a.pct);
 }
 
-// ── Multiway preflop equity ───────────────────────────────────────────────────
+// ── Simulated equity ──────────────────────────────────────────────────────────
 
-/**
- * Converts heads-up equity to N-opponent equity using a calibrated per-opponent
- * decay factor. e^N (independent wins) is wrong for weak hands because opponents'
- * hands are correlated — one strong opponent means the others are likely weaker.
- * Calibrated so: AA 85%→54% vs 4, avg 50%→25% vs 4, 9-3o 37%→9% vs 4.
- */
-function multiwayPreflopEquity(e: number, numOpponents: number): number {
-  if (numOpponents <= 1) return e;
-  // Strong hands retain edge better (decay ~0.86); weak hands degrade faster (decay ~0.62).
-  const slope = e >= 0.5 ? 0.203 : 1.31;
-  const decay = 0.794 + (e - 0.5) * slope;
-  return e * Math.pow(Math.max(0, decay), numOpponents - 1);
+/** Deals per simulation: accurate to about 1 point, in a few milliseconds */
+const ITERATIONS = 3000;
+
+/** A repeatable random source for a spot, so its numbers don't flicker between renders */
+function seededRandom(text: string): () => number {
+  let a = 2166136261;
+  for (let i = 0; i < text.length; i++) a = Math.imul(a ^ text.charCodeAt(i), 16777619);
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Win chance in percent (a split counts as your share) */
+function simulate(myCards: Card[], board: Card[], ranges: Combo[][], iterations: number): number {
+  if (ranges.length === 0) return 100;
+  const seed = [...myCards, ...board].map(cardId).join('') + ranges.map(r => r.length).join();
+  return estimateEquityVsCombos(myCards, board, ranges, iterations, seededRandom(seed)) * 100;
 }
 
 // ── Recommendation ────────────────────────────────────────────────────────────
@@ -450,11 +337,11 @@ function calcRaiseSuggestion(
     const halfPot  = cap(currentPot * 0.5);
     const twoThird = cap(currentPot * 0.67);
     const fullPot  = cap(currentPot);
-    // Made hands always bet for value; drawing hands use value sizing only when very strong.
+    // Strong hands bet big; thinner value bets stay smaller so worse hands call
     if (isMadeHand || equityPct >= 65) {
       return { min: twoThird, max: fullPot, label: '2/3 to full pot (value bet)' };
     }
-    return { min: halfPot, max: twoThird, label: '1/2 to 2/3 pot (semi-bluff sizing)' };
+    return { min: halfPot, max: twoThird, label: '1/2 to 2/3 pot' };
   }
 
   // Raising a bet: from minRaise floor up to pot-sized
@@ -474,10 +361,16 @@ interface PositionContext {
   /** Raises so far before the flop */
   raises: number;
   iEntered: boolean;
-  effectiveBB: number;
-  shortShove: boolean;
   /** Raising is legal, and someone could call it */
   canRaise: boolean;
+  /** Nothing more can be bet once you call, so the price is all that matters */
+  callEndsBetting: boolean;
+  /** Win chance against the hands that would call a bet or raise, after the flop */
+  calledEquityPct: number;
+  /** Bets and raises so far this street, after the flop */
+  streetRaises: number;
+  /** Four to a flush, or open-ended for a straight */
+  strongDraw: boolean;
 }
 
 function getRecommendation(
@@ -519,7 +412,17 @@ function getRecommendation(
     };
   }
 
+  const have = `${Math.round(equityPct)}%`;
+  const need = `${Math.round(potOddsPct)}%`;
+
   if (isPreflop) {
+    // ── All-in: no more decisions after this call, so go by the price alone ──
+    if (facingBet && ctx.callEndsBetting) {
+      return edge >= 0
+        ? { action: 'CALL', reason: `There's no more betting after this, so only the price matters. ${ctx.handKey} wins about ${have} of the time against their likely hands, and you need ${need}.` }
+        : { action: 'FOLD', reason: `There's no more betting after this, so only the price matters. ${ctx.handKey} wins only about ${have} of the time against their likely hands, and you need ${need}.` };
+    }
+
     // ── Spots a reference chart covers (raise first in, big blind defence) ──
     if (ctx.position) {
       const advice = preflopPositionAdvice({
@@ -554,7 +457,7 @@ function getRecommendation(
     if (betLevel >= 2 && preflopTier) {
       const advice = reraiseAdvice({
         handKey: ctx.handKey, tier: preflopTier, raises: ctx.raises, level: betLevel, iEntered: ctx.iEntered,
-        headsUp: ctx.headsUp, effectiveBB: ctx.effectiveBB, shortShove: ctx.shortShove, potOddsPct,
+        headsUp: ctx.headsUp, equityPct, potOddsPct,
       });
       return advice.action === 'RAISE'
         ? withRaise('RAISE', advice.reason, advice.jam)
@@ -583,49 +486,69 @@ function getRecommendation(
       return { action: 'CALL', reason: 'Strong hand — worth calling most raises.' };
     if (preflopTier === 'Playable' || preflopTier === 'Speculative') {
       // draw (pairs/suited connectors): lenient — good implied odds justify a small negative edge.
-      // dominated (weak offsuit kickers): strict — reverse implied odds mean we need positive EV.
-      // neutral: moderate threshold.
-      const foldEdge = preflopProfile === 'draw' ? -12 : preflopProfile === 'dominated' ? 0 : -5;
+      // Everything else needs a margin over the price, since you often have to give up after
+      // the flop: a little when suited, more offsuit, most with a dominated kicker.
+      const foldEdge = preflopProfile === 'draw' ? -5
+        : preflopProfile === 'dominated' ? 8 : ctx.handKey.endsWith('s') ? 2 : 6;
+      if (edge < foldEdge && edge >= 0)
+        return { action: 'FOLD', reason: `Your ${have} barely covers the ${need} you need, and ${ctx.handKey} often has to give up after the flop or makes second-best hands.` };
       if (edge < foldEdge)
-        return { action: 'FOLD', reason: `Equity (~${Math.round(equityPct)}%) doesn't cover the ${Math.round(potOddsPct)}% needed — kicker-dominated hands lose big pots post-flop.` };
+        return { action: 'FOLD', reason: `You win about ${have} of the time against their likely hands, not enough for the ${need} you need.` };
       return { action: 'CALL', reason: 'Decent hand — calling is reasonable, but be cautious against large raises.' };
     }
     return { action: 'FOLD', reason: 'Weak hand — poor post-flop playability and reverse implied odds make this unprofitable even when pot odds appear close.' };
   }
 
+  const fairSharePct = 100 / (numOpponents + 1);
+  const called = `${Math.round(ctx.calledEquityPct)}%`;
+
   if (!facingBet) {
-    // Dynamic BET threshold: your equity must exceed your fair share by 20%.
-    // In a 4-way pot fair share = 25%, so threshold = 30% — a set at 52% correctly BETs.
-    // Heads-up fair share = 50%, threshold = 60% — avoids frivolous bets with marginal hands.
-    const fairSharePct = 100 / (numOpponents + 1);
-    const betThreshold = fairSharePct * 1.2;
-    if (equityPct >= betThreshold)
+    // Bet for value when you're still ahead of the hands that call, not just of everything
+    // they could hold: the worst hands fold and pay nothing.
+    if (ctx.calledEquityPct >= fairSharePct * 1.1)
       return withRaise('BET', cardsToRiver === 0
-        ? 'Strong hand — bet for value.'
-        : 'Strong hand — bet to build the pot and charge draws.');
+        ? `Bet for value: you win about ${called} of the time even against the hands that would call.`
+        : `Bet to build the pot and charge draws: you win about ${called} of the time even against the hands that would call.`);
     if (equityPct >= fairSharePct)
-      return { action: 'CHECK', reason: 'Moderate hand — check to control the pot size.' };
+      return { action: 'CHECK', reason: `You're ahead often enough (${have}), but mostly worse hands would fold and better ones call. Check to keep the pot small.` };
+    if (ctx.strongDraw)
+      return { action: 'CHECK', reason: 'You have a strong draw but no made hand yet. Check and take a free card.' };
+    if (equityPct >= fairSharePct * 0.7)
+      return { action: 'CHECK', reason: `You're a little behind their likely hands (${have} to win). Betting would mostly get called by better, so check.` };
     return { action: 'CHECK', reason: cardsToRiver === 0
       ? 'Weak hand — check and hope to see a cheap showdown.'
       : 'Weak hand — check and reassess on the next card.' };
   }
 
-  if (edge >= 20)
-    return withRaise('RAISE', cardsToRiver === 0
-      ? `Your equity (${Math.round(equityPct)}%) strongly exceeds pot odds — raise for maximum value.`
-      : `Your equity (${Math.round(equityPct)}%) strongly exceeds pot odds — raise to charge drawing hands.`);
-  if (edge >= -5)
-    return { action: 'CALL', reason: `Your equity (${Math.round(equityPct)}%) is close to or above pot odds (${Math.round(potOddsPct)}%) — calling is reasonable.` };
-  return { action: 'FOLD', reason: `Your equity (${Math.round(equityPct)}%) is well below pot odds (${Math.round(potOddsPct)}%) — folding is the most profitable play.` };
+  // Each re-raise on a street needs a stronger hand
+  const raiseLine = Math.min(90, fairSharePct * 1.25 + 10 * Math.max(0, ctx.streetRaises - 1));
+  if (ctx.canRaise && ctx.calledEquityPct >= raiseLine)
+    return withRaise('RAISE', `Raise for value: you win about ${called} of the time even against the hands that would call a raise.`);
+
+  const final = cardsToRiver === 0 || ctx.callEndsBetting;
+  // With betting still to come, a weak hand is often pushed off before showdown, so it needs
+  // more than the bare price; a strong draw wins extra when it hits, so it can take less.
+  const needed = final ? potOddsPct : ctx.strongDraw ? potOddsPct - 5 : potOddsPct / 0.9;
+  if (equityPct >= needed)
+    return { action: 'CALL', reason: edge >= 0
+      ? `You win about ${have} of the time against their likely hands and need ${need}, so calling makes money.`
+      : `Your ${have} is just short of the ${need} you need, but you can win more later when your draw comes in.` };
+  return { action: 'FOLD', reason: edge >= 0
+    ? `Your ${have} barely covers the ${need} you need, and with more betting to come you won't always get to showdown.`
+    : `You win only about ${have} of the time against their likely hands, and you need ${need}. Folding is cheaper.` };
 }
 
 // ── Whole-spot analysis ───────────────────────────────────────────────────────
 
 /** Everything the Odds Assistant knows about the current decision */
 export interface SpotAnalysis {
+  /** Chips it costs you to call: at most your stack */
   callAmount: number;
   currentPot: number;
+  /** The part of the pot you'd be playing for, plus your call */
   potAfterCall: number;
+  /** Chips in the pot you can't win, because you can't match them */
+  outOfReach: number;
   /** Equity needed to call, in percent (0 when not facing a bet) */
   potOddsPct: number;
   impliedChips: number;
@@ -642,7 +565,10 @@ export interface SpotAnalysis {
   myHandKey: string;
   numLimpers: number;
   facingSingleSmallRaise: boolean;
-  rangeEquityPct: number;
+  /** The opponents your equity is measured against, with their likely hands */
+  opponents: OpponentRange[];
+  /** Players still to act before the flop who are assumed to fold */
+  toAct: number;
   postflopInfo: {
     handName: string;
     outs: number;
@@ -654,12 +580,11 @@ export interface SpotAnalysis {
   } | null;
   numOpponents: number;
   equityMultiplier: number;
-  equityRuleLabel: string;
   outs: number;
   cleanOuts: number;
   isMadeHand: boolean;
-  baseEquityPct: number;
-  adjustedEquityPct: number;
+  /** Simulated chance of winning, in percent */
+  equityPct: number;
   handName: string | null;
   recommendation: Recommendation;
   /** The reference chart that applies to this spot, if any */
@@ -667,12 +592,31 @@ export interface SpotAnalysis {
   inChart: boolean;
 }
 
+/** Bets and raises so far on the current street */
+function countStreetRaises(state: GameState): number {
+  let level = 0;
+  let raises = 0;
+  for (const e of state.handLog) {
+    if (e.street !== state.phase || !e.playerId || (e.amount ?? 0) <= level) continue;
+    if (!['bets', 'raises to', 'goes all-in for'].includes(e.actionText)) continue;
+    level = e.amount!;
+    raises++;
+  }
+  return raises;
+}
+
 /** Analyse the decision facing `me`, who holds `myCards`, in `state` */
-export function analyzeSpot(state: GameState, me: PlayerState, myCards: Card[]): SpotAnalysis {
+export function analyzeSpot(
+  state: GameState, me: PlayerState, myCards: Card[], iterations = ITERATIONS,
+): SpotAnalysis {
   const community = state.communityCards;
-  const callAmount = Math.max(0, state.currentBet - me.bet);
+  const callAmount = Math.min(me.chips, Math.max(0, state.currentBet - me.bet));
   const currentPot = state.pots.reduce((s, p) => s + p.amount, 0);
-  const potAfterCall = currentPot + callAmount;
+  // You can only win from each player as much as you put in yourself, so a call that
+  // doesn't cover the bet plays for a smaller pot
+  const myTotal = me.totalBetThisHand + callAmount;
+  const outOfReach = state.players.reduce((s, p) => s + Math.max(0, p.totalBetThisHand - myTotal), 0);
+  const potAfterCall = currentPot - outOfReach + callAmount;
   const potOddsPct = potAfterCall > 0 && callAmount > 0 ? (callAmount / potAfterCall) * 100 : 0;
   const impliedChips = state.players
     .filter(p => p.id !== state.myPlayerId && p.status === 'active')
@@ -707,19 +651,18 @@ export function analyzeSpot(state: GameState, me: PlayerState, myCards: Card[]):
     && opponentsInForFullBet === 1;
 
   const others = state.players.filter(p => p.id !== me.id && (p.status === 'active' || p.status === 'all-in'));
-  const effectiveBB = Math.min(me.chips + me.bet, Math.max(0, ...others.map(p => p.chips + p.bet))) / state.bigBlindAmount;
-  const shortShove = raises === 1 && state.currentBet <= 15 * state.bigBlindAmount
-    && others.some(p => p.status === 'all-in' && p.bet === state.currentBet);
-  const canRaise = state.canRaise && me.chips > callAmount && others.some(p => p.status === 'active' && p.chips > 0);
+  const someoneCanBet = others.some(p => p.status === 'active' && p.chips > 0);
+  const canRaise = state.canRaise && me.chips > callAmount && someoneCanBet;
+  // Being all-in for less than a raise before the flop doesn't count: others may still pile in
+  const callEndsBetting = callAmount > 0 && (!someoneCanBet || (callAmount >= me.chips && (raises > 0 || !isPreflop)));
 
-  // Equity adjusted for the tighter opponent range implied by the current bet level.
-  // At betLevel 0-1 this equals the raw heads-up equity from the lookup table.
-  const rangeEquityPct = preflopStrength
-    ? calcRangeEquity(
-        preflopStrength.tier, preflopStrength.equityVsRandom,
-        betLevel, preflopStrength.isPair, preflopStrength.pairRank,
-      )
-    : 0;
+  // ── Equity against the hands opponents are likely to hold ───────────────
+  const { inPot: opponents, toAct } = readOpponents(state, me, myCards, raises);
+  const ranges = opponents.map(o => o.combos);
+  const equityPct = simulate(myCards, community, ranges, iterations);
+  const calledEquityPct = isPreflop ? equityPct
+    : simulate(myCards, community, callingRanges(state, opponents, 0.66), iterations);
+  const streetRaises = isPreflop ? raises : countStreetRaises(state);
 
   const postflopInfo = (() => {
     if (community.length < 3) return null;
@@ -781,21 +724,13 @@ export function analyzeSpot(state: GameState, me: PlayerState, myCards: Card[]):
     return { handName, outs, cleanOuts, currentRank: current.rank, isTopPair, isPlayingBoard, holeContributes };
   })();
 
-
-  // Players still competing (not folded, not sitting out, not me)
-  const numOpponents = state.players.filter(
-    p => p.id !== state.myPlayerId && (p.status === 'active' || p.status === 'all-in'),
-  ).length;
+  const numOpponents = opponents.length;
 
   // On the flop, Rule of 4 only applies when facing an all-in (guaranteed to see both
   // remaining cards). With chips behind, use Rule of 2 for the immediate street only.
   const isFacingAllIn = callAmount > 0 &&
     state.players.some(p => p.id !== state.myPlayerId && p.status === 'all-in');
   const equityMultiplier = cardsToRiver === 2 && isFacingAllIn ? 4 : 2;
-  const equityRuleLabel = cardsToRiver === 2
-    ? (isFacingAllIn ? 'Rule of 4 — all-in, 2 cards to come' : 'Rule of 2 — chips remain, 1 card at a time')
-    : 'Rule of 2';
-
   const outs = postflopInfo?.outs ?? 0;
   const cleanOuts = postflopInfo?.cleanOuts ?? 0;
   const currentHandRank = postflopInfo?.currentRank ?? null;
@@ -812,43 +747,18 @@ export function analyzeSpot(state: GameState, me: PlayerState, myCards: Card[]):
     currentHandRank >= HandRank.TWO_PAIR || isTopPair
   );
 
-  // 0 = flop (2 cards to come), 1 = turn, 2 = river
-  const streetIdx = cardsToRiver === 2 ? 0 : cardsToRiver === 1 ? 1 : 2;
-
-  // Base equity (1v1):
-  //   Preflop  → range-adjusted equity (accounts for opponent range tightening at 3-bet+)
-  //   Made hand → absolute hand-rank estimate (independent of outs)
-  //   Draw     → clean outs × Rule-of-2/4 multiplier
-  const baseEquityPct = isPreflop
-    ? rangeEquityPct
-    : isMadeHand
-      ? (currentHandRank! >= HandRank.TWO_PAIR
-          ? (MADE_HAND_BASE_EQUITY[currentHandRank!]?.[streetIdx] ?? 62)
-          : TOP_PAIR_BASE_EQUITY[streetIdx])
-      : cardsToRiver > 0
-        ? Math.min(cleanOuts * equityMultiplier, 100)
-        : 0;
-
-  // Multiway adjustment:
-  //   Preflop + made hands: calibrated per-opponent decay (hand correlation matters)
-  //   Drawing hands: 2/(N+1) scaling suits outs-based probability
-  const adjustedEquityPct = numOpponents <= 1
-    ? baseEquityPct
-    : isPreflop || isMadeHand
-      ? Math.round(multiwayPreflopEquity(baseEquityPct / 100, numOpponents) * 100)
-      : Math.round(baseEquityPct * (2 / (numOpponents + 1)));
-
   const handName = postflopInfo?.handName ?? null;
 
   const recommendation = getRecommendation(
-    adjustedEquityPct, potOddsPct, callAmount, handName,
+    equityPct, potOddsPct, callAmount, handName,
     preflopStrength?.tier ?? null, preflopStrength?.impliedOddsProfile ?? null, cardsToRiver,
     currentPot, me.bet, state.bigBlindAmount, state.minRaise, me.chips, state.currentBet,
     numOpponents, isMadeHand,
     betLevel,
     {
       position, headsUp, handKey: myHandKey, numLimpers, facingSingleSmallRaise,
-      raises, iEntered, effectiveBB, shortShove, canRaise,
+      raises, iEntered, canRaise, callEndsBetting, calledEquityPct, streetRaises,
+      strongDraw: hasDraw(myCards, community),
     },
   );
 
@@ -865,10 +775,10 @@ export function analyzeSpot(state: GameState, me: PlayerState, myCards: Card[]):
   const inChart = chartCheck?.range.hands.has(myHandKey) ?? false;
 
   return {
-    callAmount, currentPot, potAfterCall, potOddsPct, impliedChips, cardsToRiver, isPreflop,
+    callAmount, currentPot, potAfterCall, outOfReach, potOddsPct, impliedChips, cardsToRiver, isPreflop,
     onRiver, preflopStrength, betLevel, facing: raiseName(raises, betLevel), headsUp, position, myHandKey, numLimpers,
-    facingSingleSmallRaise, rangeEquityPct, postflopInfo, numOpponents, equityMultiplier,
-    equityRuleLabel, outs, cleanOuts, isMadeHand, baseEquityPct, adjustedEquityPct, handName,
+    facingSingleSmallRaise, opponents, toAct, postflopInfo, numOpponents, equityMultiplier,
+    outs, cleanOuts, isMadeHand, equityPct, handName,
     recommendation, chartCheck, inChart,
   };
 }

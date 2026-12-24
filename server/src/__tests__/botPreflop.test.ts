@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { BotPersonalityId, Card, GameState, PlayerAction, Position, Rank, RoomOptions, Suit } from '@poker/shared';
-import { comboCount } from '@poker/shared';
+import { comboCount, HANDS_BY_STRENGTH } from '@poker/shared';
 import { GameEngine } from '../GameEngine';
 import { BotPlayer } from '../BotPlayer';
-import { HANDS_BY_STRENGTH } from '../bot/handRanking';
 import { readPreflop } from '../bot/preflop';
 
 const OPTS: RoomOptions = {

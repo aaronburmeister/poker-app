@@ -26,6 +26,8 @@ export interface HandPlan {
   bluffMultiway: boolean;
   /** Bluff if everyone in the pot is tight and passive (folds too much), even without `bluff` */
   bluffVsTight: boolean;
+  /** Keep bluffing even when the next bet plays for the whole stack; most bluffs stop there */
+  bluffForStack: boolean;
 }
 
 export function rollPlan(profile: PostflopProfile): HandPlan {
@@ -34,6 +36,7 @@ export function rollPlan(profile: PostflopProfile): HandPlan {
     bluff: roll < profile.bluff,
     bluffMultiway: Math.random() < 0.35,
     bluffVsTight: roll < Math.min(0.9, profile.bluff * 2.5),
+    bluffForStack: Math.random() < 0.3,
   };
 }
 
@@ -43,6 +46,13 @@ const CALLS_DOWN = 1.6;
 const TIGHT = 0.75;
 /** Against a player this aggressive, let them bluff into a strong hand */
 const AGGRESSIVE = 1.6;
+
+/** A bet of at least this share of the stacks still behind is playing for all of them */
+const BIG_BET_SHARE = 0.4;
+/** How much stronger than an ordinary value bet a hand must be to play for stacks */
+const STACK_MARGIN = 0.35;
+/** The smaller bet used instead, as a share of the pot */
+const CONTROL_BET = 0.4;
 
 /** A decision, plus how strong the bot thought its hand was (0–1 equity), for timing */
 export interface PostflopDecision {
@@ -82,6 +92,12 @@ export function decidePostflop(
   const someoneCanCall = opponents.some(o => o.status === 'active' && o.chips > 0);
   const mayRaise = state.canRaise && someoneCanCall && me.chips > toCall;
   const bet = () => raiseTo(me, state, pot * profile.betSize);
+  // Would our usual bet play for stacks? With less than half the pot behind, there's too
+  // little left to protect, so just bet. Only what an opponent can match is at risk.
+  const behind = Math.min(me.chips, Math.max(...opponents.map(o => o.chips)));
+  const forStacks = behind > pot * 0.5 && pot * profile.betSize >= behind * BIG_BET_SHARE;
+  /** With a hand worth betting but not worth the whole stack: keep the pot smaller */
+  const controlBet = () => raiseTo(me, state, pot * Math.min(profile.betSize, CONTROL_BET));
   // A bot that doesn't plan its bluffs decides afresh at every decision, and gives up at random
   const wantsBluff = (planned: boolean) => (skill.plansBluffs ? planned : Math.random() < profile.bluff);
   const slowplay = profile.slowplay + (maniacInPot ? 0.2 : 0);
@@ -94,14 +110,17 @@ export function decidePostflop(
     const valueLine = profile.valueBet + 0.1 * (n - 1) - Math.min(0.2, Math.max(0, 0.2 * (mostCalling - 1)));
     if (share >= valueLine) {
       if (share >= valueLine + 0.3 && Math.random() < slowplay) return { type: 'CHECK' };
-      return bet();
+      return forStacks && share < valueLine + STACK_MARGIN ? controlBet() : bet();
     }
     const bluffable = n === 1 || (n === 2 && plan.bluffMultiway);
-    if (bluffable && draw && Math.random() < profile.semiBluff) return bet();
+    if (bluffable && draw && Math.random() < profile.semiBluff) {
+      return forStacks && !plan.bluffForStack ? controlBet() : bet();
+    }
     // Barrel the plan, but on the river check hands that might win a showdown. Never
-    // bluff with nothing into someone who won't fold.
+    // bluff with nothing into someone who won't fold, and rarely for the whole stack.
     const bluffing = wantsBluff(allTight ? plan.bluffVsTight : plan.bluff);
-    if (bluffable && bluffing && mostCalling < CALLS_DOWN && (!river || share < 0.6)) return bet();
+    if (bluffable && bluffing && mostCalling < CALLS_DOWN && (!river || share < 0.6)
+        && (!forStacks || plan.bluffForStack)) return bet();
     return { type: 'CHECK' };
   }
 

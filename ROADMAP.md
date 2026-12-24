@@ -126,7 +126,7 @@ Split into four parts, one PR each:
 ### Preflop (4a) ✅
 - [x] **Range-based preflop play.** Bots rank all 169 starting hands from best to worst (`server/src/bot/handRanking.ts`), using the Position Guide's charts so "top 16%" is the early-position chart. Each personality is a set of widths (`server/src/bot/profiles.ts`): how much of the chart it opens, what it limps, and what it 3-bets, calls, 4-bets and 5-bets with. Each width narrows as raises get bigger, for every caller already in, and for early-position openers.
 - [x] **Position awareness**: open wider on the button and tighter under the gun; defend the big blind wider against a button steal.
-- [x] **Realistic preflop sizing**: open to 3 BB from early seats and 2.5 BB late, plus 1 BB per limper; 3-bet to 3× (3.5× out of position); 4-bet to 2.3×. Any raise that would commit 40% of the stack goes all-in instead.
+- [x] **Realistic preflop sizing**: open to 3 BB from early seats and 2.5 BB late, plus 1 BB per limper; 3-bet to 3× (3.5× out of position); 4-bet to 2.3×. Raises go all-in only when almost nothing would be left behind (see *Stack depth* below).
 - [x] **Cap re-raise wars.** Each level needs a stronger hand than the one before, even for a Maniac, and no re-raise war goes past a 4-bet.
 - [x] **Short stacks push or fold** at ≤ 15 BB, shoving wider the shorter they are. Only passive styles still limp.
 - [x] **Big preflop calls are priced with equity.** A call costing a quarter of the stack or more, or any spot with someone all-in, is priced with Monte Carlo equity (`server/src/bot/equity.ts`, with a fast 7-card scorer in `fastEval.ts`) against the range the raise represents. Bigger raises represent stronger ranges, and every player in the pot counts.
@@ -151,7 +151,8 @@ Calling ranges in the big blind, 50 BB deep, against a button raise (the table b
 - [x] **Commit to a plan for the whole hand.** Whether to bluff is decided once per hand, so a bot that bets the flop with air keeps betting the turn.
 - [x] **Bluff less into several opponents**: only heads-up, sometimes against two, never into three or more (strong draws aside).
 - [x] **Cap re-raise wars.** Each raise on a street needs a stronger hand than the last; no street goes past a re-raise.
-- [x] **Stack depth**: any bet or raise that would commit 40% of the stack goes all-in instead.
+- [x] **Stack depth**: a bet or raise goes all-in only when what's left behind would be at most 15% of the pot once called. (Until December 2026 the rule was "40% of the stack", which turned ordinary bets into overbet shoves.)
+- [x] **Playing for stacks takes a real hand.** When a bot's usual bet would use 40% or more of the stacks behind, strong hands still make it, medium hands and most draws bet 40% of the pot instead, and 70% of bluffs give up. There is no cap on bet sizes. 6-handed, 50 BB deep, with random personalities, hands with a bot all-in fell from about 23–30% to 16–18%, and all-in raises bigger than the pot from about 12–15% of hands to 2%. TAG and LAG still win; Maniac and Calling Station still lose.
 
 Over 6,000 hands at a 6-handed table of all five personalities, the TAG is the most consistent winner, the Calling Station and Maniac lose on average, and every style still reads as itself in the HUD (12 of 12 seeds; postflop AF roughly Nit 0.7, Calling Station 0.4, TAG 3, LAG 2.3, Maniac 10). Before this, the Maniac won about 40 BB/100 and the Calling Station about 30 because nobody priced their bets.
 

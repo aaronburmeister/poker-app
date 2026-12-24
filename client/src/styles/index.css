@@ -855,17 +855,22 @@ body {
 }
 .odds-guide-link:hover { background: rgba(255,255,255,0.08); }
 
-.odds-explain-link {
+.why { font-size: 0.74rem; line-height: 1.4; }
+.why-toggle, .why-guide {
+  background: none;
+  border: none;
+  padding: 4px 0;
   color: #60a5fa;
   font-size: 0.75rem;
-  opacity: 0.7;
-  text-decoration: none;
-  white-space: nowrap;
+  cursor: pointer;
 }
-.odds-explain-link:hover {
-  opacity: 1;
-  text-decoration: underline;
-}
+.why-toggle:hover, .why-guide:hover { text-decoration: underline; }
+.why-list { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.why-list p { margin: 2px 0 0; color: var(--ui-text); }
+.why-list summary { cursor: pointer; color: var(--chip-gold); font-weight: 700; list-style: none; padding: 2px 0; }
+.why-list summary::-webkit-details-marker { display: none; }
+.why-hint { margin-left: 8px; color: var(--ui-muted); font-weight: 400; text-decoration: underline dotted; }
+.why-list .why-meaning { color: var(--ui-muted); border-left: 2px solid #374151; padding-left: 8px; }
 
 .odds-dist-title {
   font-size: 0.7rem;

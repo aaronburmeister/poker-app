@@ -3,9 +3,13 @@ import {
   cardId, compareHands, estimateEquityVsCombos, getBestHand, HandRank, handKey, hasDraw, openingRangeFor,
   REFERENCE_RANGES, scoreHand, type Combo, type ReferenceRange,
 } from '@poker/shared';
+import { explainSpot, type WhyPoint } from './explain';
 import { callingRanges, readOpponents, type OpponentRange } from './opponentRanges';
 import { preflopPositionAdvice } from './positionAdvice';
 import { raiseName, readPreflopAction, reraiseAdvice, strengthLevel } from './preflopAction';
+import {
+  boardTexture, impliedOdds, secondBestRisk, sprBand, stackToPot, type BoardTexture, type ImpliedOdds,
+} from './spotContext';
 
 /**
  * The Odds Assistant's analysis: hand strength, simulated equity against the hands
@@ -283,6 +287,8 @@ export interface Recommendation {
   action: 'FOLD' | 'CALL' | 'RAISE' | 'CHECK' | 'BET';
   reason: string;
   raiseSuggestion?: RaiseSuggestion;
+  /** The ideas behind the advice, for "Why?" */
+  why?: WhyPoint[];
 }
 
 /** Make a suggested size legal: at least the minimum raise, at most all-in */
@@ -304,8 +310,9 @@ function calcRaiseSuggestion(
   myChips: number,
   isPreflop: boolean,
   currentBet: number,
-  equityPct: number,
-  isMadeHand: boolean,
+  veryStrong: boolean,
+  texture: BoardTexture | null,
+  onRiver: boolean,
   numLimpers: number,
   raises: number,
 ): RaiseSuggestion {
@@ -334,14 +341,18 @@ function calcRaiseSuggestion(
 
   if (callAmount === 0) {
     // Bet into an unchecked pot
+    const third    = cap(currentPot * 0.33);
     const halfPot  = cap(currentPot * 0.5);
     const twoThird = cap(currentPot * 0.67);
     const fullPot  = cap(currentPot);
-    // Strong hands bet big; thinner value bets stay smaller so worse hands call
-    if (isMadeHand || equityPct >= 65) {
-      return { min: twoThird, max: fullPot, label: '2/3 to full pot (value bet)' };
-    }
-    return { min: halfPot, max: twoThird, label: '1/2 to 2/3 pot' };
+    // Before the river the board decides: draws have to pay on a wet one, and there's little
+    // to charge on a dry one. Very strong hands go a step bigger. On the river, only the
+    // hand matters: thin value bets stay small so worse hands call.
+    const step = (onRiver ? 0 : texture?.kind === 'wet' ? 2 : texture?.kind === 'medium' ? 1 : 0)
+      + (veryStrong ? (onRiver ? 2 : 1) : 0);
+    if (step >= 2) return { min: twoThird, max: fullPot, label: '2/3 to full pot' };
+    if (step === 1) return { min: halfPot, max: twoThird, label: '1/2 to 2/3 pot' };
+    return { min: third, max: halfPot, label: '1/3 to 1/2 pot' };
   }
 
   // Raising a bet: from minRaise floor up to pot-sized
@@ -371,6 +382,12 @@ interface PositionContext {
   streetRaises: number;
   /** Four to a flush, or open-ended for a straight */
   strongDraw: boolean;
+  /** One pair or less */
+  onePair: boolean;
+  spr: number | null;
+  texture: BoardTexture | null;
+  implied: ImpliedOdds | null;
+  secondBest: string | null;
 }
 
 function getRecommendation(
@@ -388,13 +405,14 @@ function getRecommendation(
   myChips: number,
   currentBet: number,
   numOpponents: number,
-  isMadeHand: boolean,
   betLevel: number,
   ctx: PositionContext,
 ): Recommendation {
   const facingBet = callAmount > 0;
   const edge = equityPct - potOddsPct;
   const isPreflop = cardsToRiver === 2 && !handName;
+  const fairSharePct = 100 / (numOpponents + 1);
+  const veryStrongLine = Math.min(85, fairSharePct * 1.5);
 
   function withRaise(action: 'RAISE' | 'BET', reason: string, jam = false): Recommendation {
     if (!ctx.canRaise) {
@@ -406,8 +424,8 @@ function getRecommendation(
       action,
       reason,
       raiseSuggestion: legalSizes(calcRaiseSuggestion(
-        currentPot, callAmount, myBet, bigBlind, minRaise, myChips, isPreflop, currentBet, equityPct, isMadeHand,
-        ctx.numLimpers, ctx.raises,
+        currentPot, callAmount, myBet, bigBlind, minRaise, myChips, isPreflop, currentBet,
+        ctx.calledEquityPct >= veryStrongLine, ctx.texture, cardsToRiver === 0, ctx.numLimpers, ctx.raises,
       ), minRaise, myBet + myChips, jam),
     };
   }
@@ -472,12 +490,18 @@ function getRecommendation(
     }
 
     // ── betLevel 0-1: open raise or no raise ────────────────────────────────
+    // The big blind closes the action, so a hand with far more than the price can call a
+    // raise too big for the defending chart
+    if (betLevel === 1 && ctx.position === 'BB' && edge >= 12 && (preflopTier === 'Weak' || preflopTier === 'Speculative'))
+      return { action: 'CALL', reason: `They raise with so many hands here that ${ctx.handKey} wins about ${have} of the time, and you only need ${need}. ` +
+        "You also close the action, so nobody can raise behind you. Call, but don't pay off big bets with a weak pair." };
+
     // Weak/Speculative facing any raise: skip pot-odds math entirely.
     // These hands suffer from reverse implied odds — even when they hit they lose to
     // better kickers — so no equity-to-pot-odds comparison can justify a call.
     if (facingBet && (preflopTier === 'Weak' || preflopTier === 'Speculative'))
       return { action: 'FOLD', reason: betLevel >= 1
-        ? 'Speculative/weak hand facing a raise — reverse implied odds make calling unprofitable even when pot odds look close. Fold and wait for a stronger spot.'
+        ? 'Speculative/weak hand facing a raise — reverse implied odds make calling unprofitable even when the pot odds look good. Fold and wait for a stronger spot.'
         : 'Speculative/weak hand — poor post-flop playability and dominated kickers make limping unprofitable. Fold and wait for a stronger spot.' };
 
     if (preflopTier === 'Premium')
@@ -488,18 +512,20 @@ function getRecommendation(
       // draw (pairs/suited connectors): lenient — good implied odds justify a small negative edge.
       // Everything else needs a margin over the price, since you often have to give up after
       // the flop: a little when suited, more offsuit, most with a dominated kicker.
-      const foldEdge = preflopProfile === 'draw' ? -5
+      const paysOff = ctx.implied !== null && ctx.implied.needMore <= ctx.implied.behind * 0.1;
+      const foldEdge = preflopProfile === 'draw' ? (paysOff ? -5 : 2)
         : preflopProfile === 'dominated' ? 8 : ctx.handKey.endsWith('s') ? 2 : 6;
       if (edge < foldEdge && edge >= 0)
         return { action: 'FOLD', reason: `Your ${have} barely covers the ${need} you need, and ${ctx.handKey} often has to give up after the flop or makes second-best hands.` };
       if (edge < foldEdge)
         return { action: 'FOLD', reason: `You win about ${have} of the time against their likely hands, not enough for the ${need} you need.` };
-      return { action: 'CALL', reason: 'Decent hand — calling is reasonable, but be cautious against large raises.' };
+      return { action: 'CALL', reason: edge < 0
+        ? `Your ${have} is just short of the ${need} you need, but ${ctx.handKey} wins big pots when it hits, and there are enough chips behind to be worth it.`
+        : 'Decent hand — calling is reasonable, but be cautious against large raises.' };
     }
     return { action: 'FOLD', reason: 'Weak hand — poor post-flop playability and reverse implied odds make this unprofitable even when pot odds appear close.' };
   }
 
-  const fairSharePct = 100 / (numOpponents + 1);
   const called = `${Math.round(ctx.calledEquityPct)}%`;
 
   if (!facingBet) {
@@ -508,7 +534,7 @@ function getRecommendation(
     if (ctx.calledEquityPct >= fairSharePct * 1.1)
       return withRaise('BET', cardsToRiver === 0
         ? `Bet for value: you win about ${called} of the time even against the hands that would call.`
-        : `Bet to build the pot and charge draws: you win about ${called} of the time even against the hands that would call.`);
+        : `Bet to build the pot${ctx.texture?.kind === 'dry' ? '' : ' and charge draws'}: you win about ${called} of the time even against the hands that would call.`);
     if (equityPct >= fairSharePct)
       return { action: 'CHECK', reason: `You're ahead often enough (${have}), but mostly worse hands would fold and better ones call. Check to keep the pot small.` };
     if (ctx.strongDraw)
@@ -521,18 +547,31 @@ function getRecommendation(
   }
 
   // Each re-raise on a street needs a stronger hand
-  const raiseLine = Math.min(90, fairSharePct * 1.25 + 10 * Math.max(0, ctx.streetRaises - 1));
-  if (ctx.canRaise && ctx.calledEquityPct >= raiseLine)
+  const depth = ctx.spr === null ? 'medium' : sprBand(ctx.spr);
+  const raiseLine = Math.min(90, fairSharePct * (depth === 'low' ? 1.15 : 1.25) + 10 * Math.max(0, ctx.streetRaises - 1));
+  const wantsRaise = ctx.canRaise && ctx.calledEquityPct >= raiseLine;
+  // Deep stacks, one pair: a raise builds a pot that mostly better hands stay in
+  if (wantsRaise && depth === 'high' && ctx.onePair && cardsToRiver > 0)
+    return { action: 'CALL', reason: `You're ahead often enough to raise (${have}), but the stacks are deep for one pair. Call and keep the pot under control.` };
+  if (wantsRaise)
     return withRaise('RAISE', `Raise for value: you win about ${called} of the time even against the hands that would call a raise.`);
 
   const final = cardsToRiver === 0 || ctx.callEndsBetting;
   // With betting still to come, a weak hand is often pushed off before showdown, so it needs
-  // more than the bare price; a strong draw wins extra when it hits, so it can take less.
-  const needed = final ? potOddsPct : ctx.strongDraw ? potOddsPct - 5 : potOddsPct / 0.9;
-  if (equityPct >= needed)
+  // more than the bare price. A strong draw can take less, if it can realistically win
+  // enough extra on later streets to make up the difference.
+  const worthIt = final ? edge >= 0
+    : ctx.strongDraw ? edge >= 0 || (ctx.implied?.realistic ?? false)
+    : equityPct >= potOddsPct / 0.9;
+  const more = ctx.implied ? Math.round(ctx.implied.needMore).toLocaleString() : '';
+  const behind = ctx.implied ? Math.round(ctx.implied.behind).toLocaleString() : '';
+  if (worthIt)
     return { action: 'CALL', reason: edge >= 0
       ? `You win about ${have} of the time against their likely hands and need ${need}, so calling makes money.`
-      : `Your ${have} is just short of the ${need} you need, but you can win more later when your draw comes in.` };
+      : `Your ${have} is short of the ${need} you need, but winning about ${more} more when you hit makes up for it, and there's ${behind} behind.` };
+  if (ctx.strongDraw && !final)
+    return { action: 'FOLD', reason: `Your draw has ${have} and needs ${need}. You'd have to win about ${more} more when you hit, which is too much to count on` +
+      `${ctx.secondBest ? `, and ${ctx.secondBest}` : ` with ${behind} behind`}.` };
   return { action: 'FOLD', reason: edge >= 0
     ? `Your ${have} barely covers the ${need} you need, and with more betting to come you won't always get to showdown.`
     : `You win only about ${have} of the time against their likely hands, and you need ${need}. Folding is cheaper.` };
@@ -551,7 +590,18 @@ export interface SpotAnalysis {
   outOfReach: number;
   /** Equity needed to call, in percent (0 when not facing a bet) */
   potOddsPct: number;
-  impliedChips: number;
+  /** What later streets must add for a call with a drawing hand to pay; null when it doesn't apply */
+  implied: ImpliedOdds | null;
+  /** Why your draw can hit and still lose, if it can */
+  secondBest: string | null;
+  /** Stack-to-pot ratio at the start of this street; null before the flop */
+  spr: number | null;
+  texture: BoardTexture | null;
+  /** Raising is legal, and someone could call it */
+  canRaise: boolean;
+  strongDraw: boolean;
+  /** Win chance against the hands that would call a bet or raise */
+  calledEquityPct: number;
   cardsToRiver: number;
   isPreflop: boolean;
   onRiver: boolean;
@@ -618,9 +668,6 @@ export function analyzeSpot(
   const outOfReach = state.players.reduce((s, p) => s + Math.max(0, p.totalBetThisHand - myTotal), 0);
   const potAfterCall = currentPot - outOfReach + callAmount;
   const potOddsPct = potAfterCall > 0 && callAmount > 0 ? (callAmount / potAfterCall) * 100 : 0;
-  const impliedChips = state.players
-    .filter(p => p.id !== state.myPlayerId && p.status === 'active')
-    .reduce((s, p) => s + p.chips, 0);
   const cardsToRiver = community.length === 5 ? 0 : community.length === 4 ? 1 : 2;
   const isPreflop = community.length === 0;
   const onRiver = cardsToRiver === 0;
@@ -663,6 +710,18 @@ export function analyzeSpot(
   const calledEquityPct = isPreflop ? equityPct
     : simulate(myCards, community, callingRanges(state, opponents, 0.66), iterations);
   const streetRaises = isPreflop ? raises : countStreetRaises(state);
+
+  // ── Stack depth, the board, and later streets ───────────────────────────
+  const spr = isPreflop ? null : stackToPot(me, state.players.filter(p => p.id !== me.id && p.status !== 'folded'), currentPot
+    - state.players.reduce((s, p) => s + (p.status === 'folded' ? p.bet : 0), 0));
+  const texture = boardTexture(community);
+  const strongDraw = hasDraw(myCards, community);
+  const secondBest = strongDraw ? secondBestRisk(myCards, community) : null;
+  const behind = Math.min(me.chips - callAmount, Math.max(0, ...others.filter(p => p.status === 'active').map(p => p.chips)));
+  const drawsPreflop = preflopStrength?.impliedOddsProfile === 'draw' && raises > 0;
+  const implied = callAmount > 0 && !callEndsBetting && !onRiver && (strongDraw || drawsPreflop)
+    ? impliedOdds(equityPct, callAmount, potAfterCall, behind, secondBest !== null)
+    : null;
 
   const postflopInfo = (() => {
     if (community.length < 3) return null;
@@ -753,12 +812,12 @@ export function analyzeSpot(
     equityPct, potOddsPct, callAmount, handName,
     preflopStrength?.tier ?? null, preflopStrength?.impliedOddsProfile ?? null, cardsToRiver,
     currentPot, me.bet, state.bigBlindAmount, state.minRaise, me.chips, state.currentBet,
-    numOpponents, isMadeHand,
+    numOpponents,
     betLevel,
     {
       position, headsUp, handKey: myHandKey, numLimpers, facingSingleSmallRaise,
       raises, iEntered, canRaise, callEndsBetting, calledEquityPct, streetRaises,
-      strongDraw: hasDraw(myCards, community),
+      strongDraw, onePair: (currentHandRank ?? 0) <= HandRank.PAIR, spr, texture, implied, secondBest,
     },
   );
 
@@ -774,11 +833,13 @@ export function analyzeSpot(
   }
   const inChart = chartCheck?.range.hands.has(myHandKey) ?? false;
 
-  return {
-    callAmount, currentPot, potAfterCall, outOfReach, potOddsPct, impliedChips, cardsToRiver, isPreflop,
+  const analysis = {
+    callAmount, currentPot, potAfterCall, outOfReach, potOddsPct, implied, secondBest, spr, texture, canRaise, strongDraw,
+    calledEquityPct, cardsToRiver, isPreflop,
     onRiver, preflopStrength, betLevel, facing: raiseName(raises, betLevel), headsUp, position, myHandKey, numLimpers,
     facingSingleSmallRaise, opponents, toAct, postflopInfo, numOpponents, equityMultiplier,
     outs, cleanOuts, isMadeHand, equityPct, handName,
-    recommendation, chartCheck, inChart,
+    chartCheck, inChart,
   };
+  return { ...analysis, recommendation: { ...recommendation, why: explainSpot(analysis, recommendation.action) } };
 }

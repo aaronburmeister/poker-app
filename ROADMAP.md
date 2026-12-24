@@ -80,7 +80,7 @@ Split into three parts, one PR each:
 
 - **3a. Fix wrong advice** ✅: count raises, isolate limpers, legal bet sizes.
 - **3b. Real equity** ✅: Monte Carlo against likely ranges, and the right price when short-stacked.
-- **3c. Better reasoning**: implied odds, SPR and board texture, built-in explanations.
+- **3c. Better reasoning** ✅: implied odds, SPR and board texture, built-in explanations.
 
 ### Advice
 - [x] **Monte Carlo equity (3b)** against the hands each opponent is likely to hold (`client/src/learning/opponentRanges.ts`): a range from their preflop action, narrowed by every bet, raise and call since. It replaces the fixed equity tables; the rule of 2 and 4 stays as "quick maths" for draws.
@@ -90,15 +90,16 @@ Split into three parts, one PR each:
 - [x] **Count raises from the action log (3a)** (`client/src/learning/preflopAction.ts`) instead of guessing from `currentBet / BB`, which called a standard 3-bet an open raise. One very big raise still counts as a stronger range.
 - [x] **Rewrite the advice against 3-bets and 4-bets (3a).** It almost never showed before, so its mistakes went unnoticed: it folded JJ and TT, called with hands like JTs, and described AQs as AK. It now goes by the exact hand, and accounts for whether you've already put money in, the stacks, the price, heads-up play and short-stack shoves.
 - [x] **Isolate limpers (3a).** Strong hands raise after one or more limps instead of calling, 1 BB bigger per limper.
-- [ ] **Real implied-odds maths.** Today the panel only says "Up to X more at stake if you hit", and X adds up every opponent's whole stack, even though you can never win more than your own stack from each of them.
+- [x] **Real implied-odds maths (3c)** (`client/src/learning/spotContext.ts`), replacing "Up to X more at stake if you hit".
   - **The standard calculation:** when your equity *e* is short of the price, you need to win roughly *W* ≥ call ÷ *e* − (pot + call) more on later streets when you hit, for the call to pay.
   - **Shown in the panel:** e.g. "To make this call worthwhile you need to win about 340 more when you hit; the effective stack behind is 900."
   - **Effective stacks:** cap the opponents' chips (and the deep-stack logic) at the effective stack, the smaller of yours and theirs.
   - **Reverse implied odds:** discount hands that hit but are often second best (weak kickers, low flushes).
-- [ ] **Stack-to-pot ratio (SPR)** and **board texture** (dry vs. wet, paired, monotone) in postflop advice.
+- [x] **Stack-to-pot ratio (SPR)** and **board texture (3c)** in postflop advice. Wet boards get bigger bets. With a high SPR, one pair calls instead of raising; with a low one, it takes less to raise.
+- [x] **Big blind calls big raises with enough equity (3c)**: weak hands well over the price (12 points or more) no longer fold automatically.
 - [x] **Legal bet sizes only (3a).** Suggestions run from the minimum raise to all-in, become "all-in" when they'd use half your stack, and turn into a call when you can't raise.
 - [x] **Price calls correctly when short-stacked (3b).** Pot odds count only the chips you can win, and the panel says how much is out of reach.
-- [ ] Replace the "Why?" Google search with built-in explanations that link to the Position Guide, glossary, and so on.
+- [x] **Built-in "Why?" (3c)** (`client/src/learning/explain.ts`) instead of a Google search: the ideas behind the advice with this hand's numbers, a plain-words meaning for each, and a link to the Position Guide. Also in the post-hand review.
 
 ### Action panel
 - [ ] **Name the action properly.**

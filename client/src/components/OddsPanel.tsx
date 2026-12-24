@@ -5,6 +5,8 @@ import { GUIDE_BY_ID, guideFor, type GuideId } from '../learning/positionGuide';
 import {
   analyzeSpot, getHandDistribution, type PreflopTier, type Recommendation,
 } from '../learning/advisor';
+import { sprBand } from '../learning/spotContext';
+import { WhyList } from './WhyList';
 
 const TIER_COLOR: Record<PreflopTier, string> = {
   Premium:     '#f59e0b',
@@ -21,6 +23,8 @@ const ACTION_COLOR: Record<Recommendation['action'], string> = {
   CHECK: '#c4b5fd',
   BET:   '#6ee7b7',
 };
+
+const TEXTURE_NAME = { dry: 'Dry', medium: 'In between', wet: 'Wet' } as const;
 
 // ── Main component ────────────────────────────────────────────────────────────
 
@@ -59,9 +63,9 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
   myCards: Card[];
 }) {
   const {
-    callAmount, potAfterCall, outOfReach, potOddsPct, impliedChips, cardsToRiver, isPreflop, onRiver,
-    preflopStrength, betLevel, facing, headsUp, position, myHandKey, opponents, toAct, postflopInfo,
-    equityMultiplier, outs, cleanOuts, isMadeHand, equityPct, handName, recommendation, chartCheck, inChart,
+    callAmount, potAfterCall, outOfReach, potOddsPct, implied, spr, texture, onRiver,
+    preflopStrength, betLevel, facing, headsUp, position, myHandKey, canRaise, opponents, toAct, postflopInfo,
+    equityMultiplier, outs, cleanOuts, isMadeHand, equityPct, recommendation, chartCheck, inChart,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   } = useMemo(() => analyzeSpot(state, me, myCards), [state]);
   const community = state.communityCards;
@@ -75,13 +79,6 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cardKey, boardKey],
   );
-
-  const phase = isPreflop ? 'preflop' : onRiver ? 'river' : cardsToRiver === 1 ? 'turn' : 'flop';
-  const handContext = isPreflop ? (preflopStrength?.label ?? '') : (handName ?? '');
-
-  const explainUrl = `https://www.google.com/search?q=${encodeURIComponent(
-    `poker strategy why ${recommendation.action.toLowerCase()} ${handContext} ${phase} ${position ? POSITION_NAMES[position].toLowerCase() : ''}`.trim()
-  )}`;
 
   const panel = (
     <div className="odds-panel">
@@ -148,6 +145,22 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
             <span className="odds-label">Your hand</span>
             <span className="odds-value">{postflopInfo.handName}</span>
           </div>
+          {texture && (
+            <div className="odds-row">
+              <span className="odds-label">Board</span>
+              <span className="odds-value">
+                {TEXTURE_NAME[texture.kind]}<span className="odds-muted"> ({texture.features})</span>
+              </span>
+            </div>
+          )}
+          {spr !== null && canRaise && (
+            <div className="odds-row">
+              <span className="odds-label">Stack ÷ pot</span>
+              <span className="odds-value">
+                {spr < 10 ? spr.toFixed(1) : Math.round(spr)}<span className="odds-muted"> (SPR, {sprBand(spr)})</span>
+              </span>
+            </div>
+          )}
           {!onRiver && (
             <>
               <div className="odds-row">
@@ -223,10 +236,13 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
               </span>
             </div>
           )}
-          {impliedChips > 0 && !onRiver && (
+          {implied && implied.needMore > 0 && (
             <div className="odds-row">
               <span className="odds-label">Implied</span>
-              <span className="odds-muted odds-value">Up to {fmtChips(impliedChips)} more at stake if you hit</span>
+              <span className="odds-muted odds-small">
+                To make this call worthwhile you need to win about {fmtChips(implied.needMore)} more when you hit;
+                the effective stack behind is {fmtChips(implied.behind)}
+              </span>
             </div>
           )}
         </div>
@@ -238,16 +254,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
           {recommendation.action}
         </span>
         <span className="odds-reason">
-          {recommendation.reason}{' '}
-          <a
-            href={explainUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="odds-explain-link"
-            title="Opens a Google search in a new tab explaining this recommendation"
-          >
-            Why?
-          </a>
+          {recommendation.reason}
         </span>
         {recommendation.raiseSuggestion && (
           <span className="odds-raise-suggestion">
@@ -257,6 +264,12 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
             <span className="odds-muted"> ({recommendation.raiseSuggestion.label})</span>
           </span>
         )}
+        {/* A new decision starts closed */}
+        <WhyList
+          key={`${state.handNumber}:${state.handLog.length}`}
+          points={recommendation.why ?? []}
+          onOpenPositionGuide={onOpenPositionGuide}
+        />
       </div>
 
       {/* ── Hand distribution ── */}

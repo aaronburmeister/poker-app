@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Card, GamePhase, HandLogEntry, Position, ShowdownHandInfo, WinnerInfo } from '@poker/shared';
 import type { ReviewedDecision } from '../learning/handReview';
 import { POSITION_NAMES } from '@poker/shared';
+import { WhyList } from './WhyList';
 
 export interface CompletedHand {
   handNumber: number;
@@ -175,6 +176,7 @@ function HandReview({ review }: { review: ReviewedDecision[] }) {
           </div>
           <div className="hh-review-reason">{d.advice.reason}</div>
           {d.sizingNote && <div className="hh-review-reason">{d.sizingNote}</div>}
+          {d.advice.why && <div className="hh-review-reason"><WhyList points={d.advice.why} /></div>}
         </div>
       ))}
     </div>

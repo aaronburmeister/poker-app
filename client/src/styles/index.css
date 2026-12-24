@@ -329,6 +329,22 @@ body {
   gap: 16px;
   padding: 16px;
 }
+/* Desktop: the History and guide buttons are pinned to the bottom of the window. Leave room
+   to scroll clear of them, and put a solid strip behind them so nothing shows through. */
+.table-container:not(.table-container--compact) {
+  position: relative;
+  padding-bottom: 80px;
+}
+.table-container:not(.table-container--compact)::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  background: var(--ui-bg);
+  z-index: 40;
+}
 
 .felt-table {
   position: relative;
@@ -637,6 +653,9 @@ body {
   cursor: pointer;
   transition: filter 0.15s, transform 0.1s;
 }
+.size-btn { position: relative; }
+.size-btn-star { position: absolute; top: 2px; right: 5px; color: var(--chip-gold); font-size: 0.75rem; }
+.bet-suggestion { text-align: center; font-size: 0.75rem; color: var(--chip-gold); }
 .size-btn:hover { filter: brightness(1.2); }
 .size-btn:active { transform: scale(0.97); }
 .size-btn-amount { font-size: 0.75rem; font-weight: 500; color: #bfdbfe; }
@@ -660,7 +679,7 @@ body {
 
 /* ── Settings ────────────────────────────────────────────────────────────── */
 .settings-btn {
-  position: fixed;
+  position: absolute;
   top: 16px;
   left: 20px;
   background: rgba(0,0,0,0.5);
@@ -1025,7 +1044,7 @@ body {
 
 /* ── Phase indicator ─────────────────────────────────────────────────────── */
 .phase-indicator {
-  position: fixed;
+  position: absolute;
   top: 16px;
   right: 20px;
   font-size: 0.8rem;

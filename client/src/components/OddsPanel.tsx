@@ -251,7 +251,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
       {/* ── Recommendation ── */}
       <div className="odds-recommendation" style={{ borderColor: ACTION_COLOR[recommendation.action] }}>
         <span className="odds-action" style={{ color: ACTION_COLOR[recommendation.action] }}>
-          {recommendation.action}
+          {recommendation.callName ?? recommendation.action}
         </span>
         <span className="odds-reason">
           {recommendation.reason}
@@ -299,7 +299,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
       <button className="odds-strip" onClick={onToggle} aria-expanded={expanded}>
         <span className="odds-strip-label">Assistant</span>
         <span className="odds-action" style={{ color: ACTION_COLOR[recommendation.action] }}>
-          {recommendation.action}
+          {recommendation.callName ?? recommendation.action}
         </span>
         <span className="odds-strip-numbers">
           {`~${pct(equityPct)} equity`}

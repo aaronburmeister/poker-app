@@ -86,7 +86,7 @@ describe('post-hand review against the real engine', () => {
 
     const review = reviewDecisions(snapshots, engine.getStateForPlayer('p2').handLog, 'p2');
     expect(review.map(d => [d.street, d.actual?.text])).toEqual([
-      ['preflop', 'Called 20'],
+      ['preflop', 'Limped 20'],
       ['flop', 'Checked'],
       ['turn', 'Folded'],
     ]);
@@ -132,7 +132,7 @@ describe('reviewDecisions', () => {
       { street: 'preflop', playerId: 'me', playerName: 'Me', actionText: 'calls', amount: 20 },
     ];
     const [d] = reviewDecisions([snap], log, 'me');
-    expect(d.actual?.text).toBe('Called 20');
+    expect(d.actual?.text).toBe('Limped 20');
     expect(d.verdict).toBe('matched');
   });
 

@@ -1,5 +1,6 @@
 import type { Card, GamePhase, GameState, HandLogEntry } from '@poker/shared';
 import { analyzeSpot, type Recommendation } from './advisor';
+import { limpOf, type LimpKind } from './limping';
 
 /**
  * Post-hand review: what the Odds Assistant would have recommended at each of your
@@ -82,13 +83,13 @@ function fmt(n: number): string {
   return n.toLocaleString();
 }
 
-/** "Raised to 60", "Called 20", "Went all-in for 1,000" */
-export function describeAction(entry: HandLogEntry): string {
+/** "Raised to 60", "Called 20", "Limped 20", "Went all-in for 1,000" */
+export function describeAction(entry: HandLogEntry, limp: LimpKind | null = null): string {
   const amt = entry.amount !== undefined ? ` ${fmt(entry.amount)}` : '';
   switch (entry.actionText) {
     case 'folds': return 'Folded';
     case 'checks': return 'Checked';
-    case 'calls': return `Called${amt}`;
+    case 'calls': return `${limp === 'limp' ? 'Limped' : limp === 'complete' ? 'Completed' : 'Called'}${amt}`;
     case 'bets': return `Bet${amt}`;
     case 'raises to': return `Raised to${amt}`;
     case 'goes all-in for': return `Went all-in for${amt}`;
@@ -130,7 +131,7 @@ export function reviewDecisions(
       const matched = kind === adviceKind(snap.advice.action);
       return {
         ...base,
-        actual: { kind, text: describeAction(entry), amount: entry.amount },
+        actual: { kind, text: describeAction(entry, limpOf(log, entry)), amount: entry.amount },
         verdict: matched ? 'matched' as const : 'differed' as const,
         sizingNote: matched && kind === 'RAISE' ? sizingNote(snap.advice, entry.amount) : undefined,
       };

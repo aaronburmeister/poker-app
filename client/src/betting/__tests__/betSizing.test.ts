@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampTyped, defaultSize, sizeOptions, type SizingSpot } from '../betSizing';
+import { clampTyped, defaultSize, middleOf, sizeOptions, suggestedIds, type SizingSpot } from '../betSizing';
 
 const spot = (s: Partial<SizingSpot>): SizingSpot => ({
   preflop: true, currentBet: 20, minRaise: 40, myBet: 0, allInTotal: 1000,
@@ -71,5 +71,22 @@ describe('bet sizing', () => {
     expect(clampTyped('5', s)).toBe(40);
     expect(clampTyped('', s)).toBeNull();
     expect(clampTyped('abc', s)).toBeNull();
+  });
+});
+
+describe('marking the suggested sizes', () => {
+  const s = spot({ preflop: false, currentBet: 0, minRaise: 20, pot: 110 }); // sizes 40, 60, 70, 110
+
+  it('marks every size inside the range, allowing for rounding', () => {
+    expect([...suggestedIds(sizeOptions(s), { min: 74, max: 110 }, 10)]).toEqual(['twothirds', 'pot']);
+  });
+
+  it('marks nothing when the range falls between two sizes', () => {
+    expect(suggestedIds(sizeOptions(s), { min: 85, max: 95 }, 10).size).toBe(0);
+  });
+
+  it('starts a custom amount in the middle of the range', () => {
+    expect(middleOf({ min: 50, max: 67 }, 10)).toBe(60);
+    expect(middleOf({ min: 333, max: 333 }, 10)).toBe(333);
   });
 });

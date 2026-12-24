@@ -114,6 +114,19 @@ export function defaultSize(spot: SizingSpot, options: SizeOption[]): SizeOption
   return options[0];
 }
 
+/** The sizes inside a suggested range, allowing for sizes being rounded to the small blind */
+export function suggestedIds(options: SizeOption[], range: { min: number; max: number }, smallBlind: number): Set<string> {
+  const slack = Math.max(1, smallBlind) / 2;
+  return new Set(options.filter(o => o.amount >= range.min - slack && o.amount <= range.max + slack).map(o => o.id));
+}
+
+/** The middle of a suggested range, rounded like the other sizes and kept inside it */
+export function middleOf(range: { min: number; max: number }, smallBlind: number): number {
+  const unit = Math.max(1, smallBlind);
+  const mid = Math.round((range.min + range.max) / 2 / unit) * unit;
+  return Math.min(range.max, Math.max(range.min, mid));
+}
+
 /** A typed amount, made legal: between the minimum raise and all-in. Null when not a number. */
 export function clampTyped(text: string, spot: SizingSpot): number | null {
   const n = Math.round(Number(text.replace(/[,\s]/g, '')));

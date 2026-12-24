@@ -197,6 +197,38 @@ describe('bluffing', () => {
   });
 });
 
+describe('playing for stacks', () => {
+  /** 120 in the pot and `chips` − 60 behind on the flop; p1 is first to act */
+  const flopBets = (hole: string, chips: number, runs = 60) => Array.from({ length: runs }, (_, i) => {
+    const e = play([hole, 'Qs Jd'], 'Kh 7s 2c 9d 4h', RAISED_CALLED, { chips, hand: i + 1 });
+    const action = decide(e, 'maniac');
+    return action.type === 'RAISE' ? action.amount! : 0;
+  });
+
+  it('a pot-sized bet is not inflated to all-in while real money is left behind', () => {
+    // 280 behind: betting the 120 pot is 43% of the stack, which used to become a 280 shove
+    const bets = flopBets('Kc Kd', 340).filter(b => b > 0);
+    expect(bets.length).toBeGreaterThan(30);
+    expect(Math.max(...bets)).toBe(120);
+  });
+
+  it('goes all-in when almost nothing would be left behind', () => {
+    // 150 behind a 120 pot: a pot-sized bet would leave 30
+    const bets = flopBets('Kc Kd', 210).filter(b => b > 0);
+    expect(bets.length).toBeGreaterThan(30);
+    expect(new Set(bets)).toEqual(new Set([150]));
+  });
+
+  it('mostly gives up bluffs that would play for the stack', () => {
+    const share = (chips: number) => flopBets('5d 3h', chips, 200).filter(b => b > 0).length / 200;
+    const deep = share(1000);
+    const stackAtRisk = share(340);
+    expect(deep).toBeGreaterThan(0.5);
+    expect(stackAtRisk).toBeLessThan(deep * 0.6);
+    expect(stackAtRisk).toBeGreaterThan(0); // still possible, so a shove isn't always the nuts
+  });
+});
+
 describe('raising wars', () => {
   it('no street after the flop goes past a re-raise, even between Maniacs', () => {
     const bot = new BotPlayer();

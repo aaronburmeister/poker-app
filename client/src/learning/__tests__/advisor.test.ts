@@ -17,11 +17,11 @@ const toAction = (a: Act): PlayerAction =>
   a === 'call' ? { type: 'CALL' } : a === 'fold' ? { type: 'FOLD' } : a === 'check' ? { type: 'CHECK' }
   : a === 'shove' ? { type: 'ALL_IN' } : { type: 'RAISE', amount: a };
 
-function analyze(engine: GameEngine) {
+function analyze(engine: GameEngine, iterations?: number) {
   const id = engine.getCurrentPlayerId()!;
   const state: GameState = engine.getStateForPlayer(id);
   const me = state.players.find(p => p.id === id)!;
-  return analyzeSpot(state, me, me.cards as Card[]);
+  return analyzeSpot(state, me, me.cards as Card[], iterations);
 }
 
 /**
@@ -181,7 +181,7 @@ describe('suggested sizes are always legal', () => {
         const id = engine.getCurrentPlayerId()!;
         const state = engine.getStateForPlayer(id);
         const me = state.players.find(p => p.id === id)!;
-        const { recommendation: r } = analyze(engine);
+        const { recommendation: r } = analyze(engine, 100); // sizes don't need accurate equity
         const owed = state.currentBet - me.bet;
         if (r.action === 'CHECK') expect(owed).toBe(0);
         if (r.raiseSuggestion) {

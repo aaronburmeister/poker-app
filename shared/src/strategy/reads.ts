@@ -1,10 +1,9 @@
-import type { Card, GameState } from '@poker/shared';
+import type { Card, GameState } from '../types';
 import { cardId, combosOfRange, type Combo } from './equity';
 import { hasDraw } from './draws';
 import { scoreHand } from './fastEval';
-import { topRange } from './handRanking';
+import { seatWidth, topRange } from './handRanking';
 import { modelsFor, NEUTRAL, type OpponentModel } from './opponentModel';
-import { seatWidth } from './preflop';
 
 /**
  * What a bot can work out about each opponent's hand: a preflop range from how they
@@ -173,10 +172,14 @@ export function opponentCombos(
   state: GameState, opponentId: string, read: HandRead, myCards: Card[], model: OpponentModel = NEUTRAL,
 ): Combo[] {
   const known = new Set([...myCards, ...state.communityCards].map(cardId));
-  let combos = combosOfRange(topRange(read.preflopWidth.get(opponentId) ?? 1))
+  const combos = combosOfRange(topRange(read.preflopWidth.get(opponentId) ?? 1))
     .filter(([a, b]) => !known.has(cardId(a)) && !known.has(cardId(b)));
-  for (const action of read.actions.get(opponentId) ?? []) {
-    combos = narrow(combos, state.communityCards.slice(0, BOARD_SIZE[action.street]), action, model);
-  }
-  return combos;
+  return narrowByActions(combos, state.communityCards, read.actions.get(opponentId) ?? [], model);
+}
+
+/** Narrow a range by everything a player did after the flop, on the board as it was then */
+export function narrowByActions(
+  combos: Combo[], board: Card[], actions: PostflopAction[], model: OpponentModel = NEUTRAL,
+): Combo[] {
+  return actions.reduce((c, a) => narrow(c, board.slice(0, BOARD_SIZE[a.street]), a, model), combos);
 }

@@ -3,7 +3,7 @@ import type { Card, GameState, PlayerState } from '@poker/shared';
 import { POSITION_NAMES, rangeFraction } from '@poker/shared';
 import { GUIDE_BY_ID, guideFor, type GuideId } from '../learning/positionGuide';
 import {
-  analyzeSpot, BET_LEVEL_LABEL, getHandDistribution, type PreflopTier, type Recommendation,
+  analyzeSpot, getHandDistribution, type PreflopTier, type Recommendation,
 } from '../learning/advisor';
 
 const TIER_COLOR: Record<PreflopTier, string> = {
@@ -35,6 +35,9 @@ interface Props {
 }
 
 function fmtChips(n: number) { return n.toLocaleString(); }
+function shareText(share: number) {
+  return share < 0.01 ? 'under 1% of hands' : `about ${pct(share * 100)} of hands`;
+}
 function pct(n: number) { return `${Math.round(n)}%`; }
 
 export function OddsPanel({ state, ...rest }: Props) {
@@ -56,11 +59,11 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
   myCards: Card[];
 }) {
   const {
-    callAmount, potAfterCall, potOddsPct, impliedChips, cardsToRiver, isPreflop, onRiver,
-    preflopStrength, betLevel, facing, headsUp, position, myHandKey, rangeEquityPct, postflopInfo,
-    numOpponents, equityMultiplier, equityRuleLabel, outs, cleanOuts, isMadeHand, baseEquityPct,
-    adjustedEquityPct, handName, recommendation, chartCheck, inChart,
-  } = analyzeSpot(state, me, myCards);
+    callAmount, potAfterCall, outOfReach, potOddsPct, impliedChips, cardsToRiver, isPreflop, onRiver,
+    preflopStrength, betLevel, facing, headsUp, position, myHandKey, opponents, toAct, postflopInfo,
+    equityMultiplier, outs, cleanOuts, isMadeHand, equityPct, handName, recommendation, chartCheck, inChart,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  } = useMemo(() => analyzeSpot(state, me, myCards), [state]);
   const community = state.communityCards;
   const guide = position ? GUIDE_BY_ID[guideFor(position, headsUp)] : null;
 
@@ -135,23 +138,6 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
               </span>
             </div>
           )}
-          <div className="odds-row">
-            <span className="odds-label">Equity</span>
-            <span className="odds-value">
-              ~{pct(adjustedEquityPct)} vs {numOpponents} opponent{numOpponents !== 1 ? 's' : ''}
-              {numOpponents > 1 && (
-                <span className="odds-muted"> ({rangeEquityPct}% heads-up)</span>
-              )}
-            </span>
-          </div>
-          {betLevel >= 2 && (
-            <div className="odds-row">
-              <span className="odds-label" />
-              <span className="odds-muted" style={{ fontSize: '0.72rem' }}>
-                {BET_LEVEL_LABEL[Math.min(betLevel, 4)] ?? BET_LEVEL_LABEL[4]}
-              </span>
-            </div>
-          )}
         </div>
       )}
 
@@ -177,27 +163,48 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
                   )}
                 </span>
               </div>
-              <div className="odds-row">
-                <span className="odds-label">Equity est.</span>
-                <span className="odds-value">
-                  ~{pct(adjustedEquityPct)} vs {numOpponents} opponent{numOpponents !== 1 ? 's' : ''}
-                  {numOpponents > 1 && (
-                    <span className="odds-muted"> ({pct(baseEquityPct)} heads-up)</span>
-                  )}
-                </span>
-              </div>
-              <div className="odds-row">
-                <span className="odds-label" />
-                <span className="odds-muted" style={{ fontSize: '0.72rem' }}>
-                  {isMadeHand
-                    ? 'Made hand — absolute strength estimate'
-                    : `${cleanOuts} clean × ${equityMultiplier} — ${equityRuleLabel}`}
-                </span>
-              </div>
+              {!isMadeHand && cleanOuts > 0 && (
+                <div className="odds-row">
+                  <span className="odds-label" />
+                  <span className="odds-muted odds-small">
+                    Quick maths: {cleanOuts} clean × {equityMultiplier} ≈ {cleanOuts * equityMultiplier}% to hit{' '}
+                    {equityMultiplier === 4 ? 'by the river' : 'on the next card'}
+                  </span>
+                </div>
+              )}
             </>
           )}
         </div>
       )}
+
+      {/* ── Equity against their likely hands ── */}
+      <div className="odds-section">
+        <div className="odds-row">
+          <span className="odds-label">Equity</span>
+          <span className="odds-value">
+            ~{pct(equityPct)}
+            <span className="odds-muted">
+              {' '}to win vs {opponents.length} opponent{opponents.length !== 1 ? 's' : ''}
+              {toAct > 0 && ` (${toAct} still to act, assumed to fold)`}
+            </span>
+          </span>
+        </div>
+        <div className="odds-row">
+          <span className="odds-label">Likely hands</span>
+          <span className="odds-small odds-likely">
+            {opponents.filter(o => o.story).map(o => (
+              <span key={o.id}>
+                {o.name}: {shareText(o.share)} <span className="odds-muted">({o.story})</span>
+              </span>
+            ))}
+            {opponents.some(o => !o.story) && (
+              <span className="odds-muted">
+                {opponents.every(o => !o.story) ? 'Any two cards: nobody has shown anything yet' : 'Others: any two cards'}
+              </span>
+            )}
+          </span>
+        </div>
+      </div>
 
       {/* ── Pot odds ── */}
       {callAmount > 0 && (
@@ -208,6 +215,14 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
               Call {fmtChips(callAmount)} into {fmtChips(potAfterCall)} → need {pct(potOddsPct)}
             </span>
           </div>
+          {outOfReach > 0 && (
+            <div className="odds-row">
+              <span className="odds-label" />
+              <span className="odds-muted odds-small">
+                You can't cover the bet, so {fmtChips(outOfReach)} chips in the pot aren't yours to win
+              </span>
+            </div>
+          )}
           {impliedChips > 0 && !onRiver && (
             <div className="odds-row">
               <span className="odds-label">Implied</span>
@@ -265,7 +280,6 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
   );
   if (!compact) return panel;
 
-  const showEquity = isPreflop || !onRiver;
   return (
     <div className="odds-compact">
       {expanded && panel}
@@ -275,8 +289,8 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
           {recommendation.action}
         </span>
         <span className="odds-strip-numbers">
-          {showEquity && `~${pct(adjustedEquityPct)} equity`}
-          {showEquity && callAmount > 0 && ' · '}
+          {`~${pct(equityPct)} equity`}
+          {callAmount > 0 && ' · '}
           {callAmount > 0 && `need ${pct(potOddsPct)}`}
         </span>
         <span className="odds-strip-hint">{expanded ? 'Hide ▾' : 'Details ▴'}</span>

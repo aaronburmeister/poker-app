@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Card, Rank, Suit } from '@poker/shared';
-import { compareHands, getBestHand, REFERENCE_RANGES, rangeFraction, type RangeId } from '@poker/shared';
-import { scoreHand } from '../bot/fastEval';
-import { estimateEquity, preflopEquity } from '../bot/equity';
-import { HANDS_BY_STRENGTH, handPercentile, inTop, topRange } from '../bot/handRanking';
+import {
+  compareHands, estimateEquity, getBestHand, handPercentile, HANDS_BY_STRENGTH, inTop, preflopEquity,
+  rangeFraction, type RangeId, REFERENCE_RANGES, scoreHand, topRange,
+} from '@poker/shared';
 
 const SUIT: Record<string, Suit> = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
 /** "As Kh Td" → cards */

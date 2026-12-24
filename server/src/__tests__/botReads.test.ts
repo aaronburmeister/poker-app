@@ -1,13 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { BotPersonalityId, Card, GameState, PlayerStats, Rank, RoomOptions, Suit } from '@poker/shared';
-import { comboCount } from '@poker/shared';
+import { comboCount, combosOfRange, HANDS_BY_STRENGTH, modelOf, narrow, NEUTRAL, topRange } from '@poker/shared';
 import { GameEngine } from '../GameEngine';
 import { Deck } from '../Deck';
 import { BotPlayer } from '../BotPlayer';
-import { combosOfRange } from '../bot/equity';
-import { HANDS_BY_STRENGTH, topRange } from '../bot/handRanking';
-import { modelOf, NEUTRAL } from '../bot/opponentModel';
-import { narrow } from '../bot/reads';
 
 const OPTS: RoomOptions = {
   maxPlayers: 9, smallBlind: 10, bigBlind: 20, startingChips: 1000,

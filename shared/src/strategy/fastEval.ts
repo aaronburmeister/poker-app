@@ -1,4 +1,4 @@
-import type { Card, Rank, Suit } from '@poker/shared';
+import type { Card, Rank, Suit } from '../types';
 
 /**
  * A fast hand scorer for simulations: 5–7 cards in, one number out, where a higher number

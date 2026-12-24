@@ -22,7 +22,7 @@ poker/
 │       ├── HandEvaluator.ts  # Best 5-from-7 hand evaluation and comparison
 │       ├── GameEngine.ts     # Texas Hold'em state machine
 │       ├── BotPlayer.ts      # Bot AI entry point: one plan per hand, preflop/postflop dispatch
-│       ├── bot/              # Ranges, personality and skill profiles, opponent reads, equity, timing
+│       ├── bot/              # Preflop and postflop decisions, personality and skill profiles, timing
 │       ├── GameRoom.ts       # Room lifecycle: lobby, bot/turn timers, reconnects, game over
 │       ├── RoomManager.ts    # Room registry, socket→seat index, empty-room cleanup
 │       ├── validation.ts     # Parses and validates every client→server message

@@ -841,6 +841,7 @@ body {
 }
 
 .odds-small { font-size: 0.72rem; line-height: 1.35; }
+.odds-likely { display: flex; flex-direction: column; gap: 2px; }
 
 .odds-guide-link {
   margin-left: auto;

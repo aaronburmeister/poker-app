@@ -79,11 +79,14 @@ Includes feedback from a Gemini review (December 2026), mostly about the implied
 Split into three parts, one PR each:
 
 - **3a. Fix wrong advice** ✅: count raises, isolate limpers, legal bet sizes.
-- **3b. Real equity**: Monte Carlo against likely ranges.
+- **3b. Real equity** ✅: Monte Carlo against likely ranges, and the right price when short-stacked.
 - **3c. Better reasoning**: implied odds, SPR and board texture, built-in explanations.
 
 ### Advice
-- [ ] **Monte Carlo equity** in a Web Worker, against random hands or a range estimated from the action. It replaces both the fixed made-hand equity table and the rule-of-2/4 estimate for draws. The panel already enumerates every runout for the hand distribution, so the building blocks are there.
+- [x] **Monte Carlo equity (3b)** against the hands each opponent is likely to hold (`client/src/learning/opponentRanges.ts`): a range from their preflop action, narrowed by every bet, raise and call since. It replaces the fixed equity tables; the rule of 2 and 4 stays as "quick maths" for draws.
+  - **No Web Worker:** 3,000 deals take a few milliseconds, so the panel and the post-hand review share one synchronous calculation. It's seeded from the spot, so the numbers don't flicker.
+  - **Value bets and raises** go by your equity against the hands that would call, not everything they could hold.
+  - **Neutral reads:** it assumes solid opponents and doesn't use their session stats. Adjusting to a player's stats could come later.
 - [x] **Count raises from the action log (3a)** (`client/src/learning/preflopAction.ts`) instead of guessing from `currentBet / BB`, which called a standard 3-bet an open raise. One very big raise still counts as a stronger range.
 - [x] **Rewrite the advice against 3-bets and 4-bets (3a).** It almost never showed before, so its mistakes went unnoticed: it folded JJ and TT, called with hands like JTs, and described AQs as AK. It now goes by the exact hand, and accounts for whether you've already put money in, the stacks, the price, heads-up play and short-stack shoves.
 - [x] **Isolate limpers (3a).** Strong hands raise after one or more limps instead of calling, 1 BB bigger per limper.
@@ -94,7 +97,7 @@ Split into three parts, one PR each:
   - **Reverse implied odds:** discount hands that hit but are often second best (weak kickers, low flushes).
 - [ ] **Stack-to-pot ratio (SPR)** and **board texture** (dry vs. wet, paired, monotone) in postflop advice.
 - [x] **Legal bet sizes only (3a).** Suggestions run from the minimum raise to all-in, become "all-in" when they'd use half your stack, and turn into a call when you can't raise.
-- [ ] **Price calls correctly when short-stacked.** Pot odds use the full bet even when you can't cover it, which overstates the equity you need. Fix with 3b.
+- [x] **Price calls correctly when short-stacked (3b).** Pot odds count only the chips you can win, and the panel says how much is out of reach.
 - [ ] Replace the "Why?" Google search with built-in explanations that link to the Position Guide, glossary, and so on.
 
 ### Action panel
@@ -124,12 +127,12 @@ Split into four parts, one PR each:
 - **4d. Feel** ✅: difficulty levels and human-like timing.
 
 ### Preflop (4a) ✅
-- [x] **Range-based preflop play.** Bots rank all 169 starting hands from best to worst (`server/src/bot/handRanking.ts`), using the Position Guide's charts so "top 16%" is the early-position chart. Each personality is a set of widths (`server/src/bot/profiles.ts`): how much of the chart it opens, what it limps, and what it 3-bets, calls, 4-bets and 5-bets with. Each width narrows as raises get bigger, for every caller already in, and for early-position openers.
+- [x] **Range-based preflop play.** Bots rank all 169 starting hands from best to worst (`shared/src/strategy/handRanking.ts`), using the Position Guide's charts so "top 16%" is the early-position chart. Each personality is a set of widths (`server/src/bot/profiles.ts`): how much of the chart it opens, what it limps, and what it 3-bets, calls, 4-bets and 5-bets with. Each width narrows as raises get bigger, for every caller already in, and for early-position openers.
 - [x] **Position awareness**: open wider on the button and tighter under the gun; defend the big blind wider against a button steal.
 - [x] **Realistic preflop sizing**: open to 3 BB from early seats and 2.5 BB late, plus 1 BB per limper; 3-bet to 3× (3.5× out of position); 4-bet to 2.3×. Raises go all-in only when almost nothing would be left behind (see *Stack depth* below).
 - [x] **Cap re-raise wars.** Each level needs a stronger hand than the one before, even for a Maniac, and no re-raise war goes past a 4-bet.
 - [x] **Short stacks push or fold** at ≤ 15 BB, shoving wider the shorter they are. Only passive styles still limp.
-- [x] **Big preflop calls are priced with equity.** A call costing a quarter of the stack or more, or any spot with someone all-in, is priced with Monte Carlo equity (`server/src/bot/equity.ts`, with a fast 7-card scorer in `fastEval.ts`) against the range the raise represents. Bigger raises represent stronger ranges, and every player in the pot counts.
+- [x] **Big preflop calls are priced with equity.** A call costing a quarter of the stack or more, or any spot with someone all-in, is priced with Monte Carlo equity (`shared/src/strategy/equity.ts`, with a fast 7-card scorer in `fastEval.ts`) against the range the raise represents. Bigger raises represent stronger ranges, and every player in the pot counts.
 - [x] **Maniacs that raise.** A Maniac now raises most of what it plays (VPIP/PFR ≈ 61/47).
 - [x] **TAG and LAG play their labels.** The harness (`botStyles.test.ts`) now passes for all five: 6-handed at 50 BB, roughly Nit 9/2, Calling Station 39/3, TAG 20/15, LAG 34/27, Maniac 61/47. `botPreflop.test.ts` checks calling ranges against bet sizes.
 
@@ -145,7 +148,7 @@ Calling ranges in the big blind, 50 BB deep, against a button raise (the table b
 
 ### After the flop (4b) ✅
 - [x] **Real hand strength.** Strength is Monte Carlo equity against each opponent's likely range, so a pair on the board isn't mistaken for top pair, draws count, and each extra opponent lowers it. Bots compare it with their fair share of the pot (50% heads-up, 33% three-way).
-- [x] **Reading the betting** (`server/src/bot/reads.ts`). Each opponent starts with a preflop range from how they entered the pot, then every bet, raise and call narrows it on the board as it was then. Bigger bets keep only stronger hands, but draws and a quarter of the weaker hands stay in as possible bluffs. With 4c, each opponent's stats adjust these reads.
+- [x] **Reading the betting** (`shared/src/strategy/reads.ts`). Each opponent starts with a preflop range from how they entered the pot, then every bet, raise and call narrows it on the board as it was then. Bigger bets keep only stronger hands, but draws and a quarter of the weaker hands stay in as possible bluffs. With 4c, each opponent's stats adjust these reads.
 - [x] **Price every call.** Every call compares equity with the pot odds. With cards to come, equity counts for a little less (later bets can push a hand off). Loose callers tighten toward the true price as a call risks more of their stack.
 - [x] **Only bluff with bets, never with calls.** Bluffs are bets on air or strong draws (semi-bluffs). Nobody calls a river bet with nothing.
 - [x] **Commit to a plan for the whole hand.** Whether to bluff is decided once per hand, so a bot that bets the flop with air keeps betting the turn.
@@ -157,7 +160,7 @@ Calling ranges in the big blind, 50 BB deep, against a button raise (the table b
 Over 6,000 hands at a 6-handed table of all five personalities, the TAG is the most consistent winner, the Calling Station and Maniac lose on average, and every style still reads as itself in the HUD (12 of 12 seeds; postflop AF roughly Nit 0.7, Calling Station 0.4, TAG 3, LAG 2.3, Maniac 10). Before this, the Maniac won about 40 BB/100 and the Calling Station about 30 because nobody priced their bets.
 
 ### Bots read the HUD (4c) ✅
-Bots read every player, humans included, from the same session stats the HUD shows (VPIP, PFR, AF, WTSD). They never see personality settings. Each stat becomes a factor against a solid regular (`server/src/bot/opponentModel.ts`). Small samples count for little: 30 hands gives half weight, so early reads don't swing play and the read firms up as hands go by.
+Bots read every player, humans included, from the same session stats the HUD shows (VPIP, PFR, AF, WTSD). They never see personality settings. Each stat becomes a factor against a solid regular (`shared/src/strategy/opponentModel.ts`). Small samples count for little: 30 hands gives half weight, so early reads don't swing play and the read firms up as hands go by.
 
 - [x] **Per-opponent ranges.** A raise from someone who raises a lot, or a call from someone who plays a lot, is read as a wider range. An aggressive player's bets are read with more bluffs in them, and a calling station's calls with more weak hands.
 - [x] **Call Maniacs down lighter.** With middle pair facing a river bet, a TAG calls a Maniac and folds to a Nit.
@@ -227,7 +230,7 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 - [ ] **Seedable RNG** in `GameEngine`. The deck is already injectable (`createDeck`) and tests can stack it. A seed would add "replay this hand" and drills. Use `crypto` randomness for real games.
 - [ ] **One engine per game, not per hand.** `GameRoom` still rebuilds `GameEngine` every hand, copying stacks and the button across via `getChipCounts()` / `getDealerId()`. Letting the engine own stacks, the button, and the hand count would remove that hand-off.
 - [x] **The room owns its timers.** Bot turns, auto-play for disconnected players, and the next-hand pause all live in `GameRoom`, which reports changes through `onStateChange` and can `destroy()` itself.
-- [ ] **Shared poker-logic module.** The Odds Assistant's logic is now a pure module (`client/src/learning/advisor.ts`, `analyzeSpot()`), out of the React component. Next: move it to `shared/` so bots use the same model, merge the duplicate `RANK_VALUE` tables and the bot's separate preflop strength model, and unit-test the recommendations.
+- [ ] **Shared poker-logic module.** The Odds Assistant's logic is now a pure module (`client/src/learning/advisor.ts`, `analyzeSpot()`), out of the React component. The bots' simulation, hand ranking and range reading are now in `shared/src/strategy/`, used by both. Next: merge the duplicate `RANK_VALUE` tables and preflop strength tiers.
 - [x] **Validation** for every client → server message (hand-written parsers in `server/src/validation.ts`; consider zod in `shared/` if the protocol grows).
 - [ ] **ESLint** with `eslint-plugin-react-hooks`, plus **CI** (GitHub Actions) running tests and typechecks on every PR.
 - [ ] Small duplicates: `fmtChips` in four files, `SUIT_SYMBOL` in two.

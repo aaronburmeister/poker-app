@@ -1,9 +1,8 @@
 import type { Card, GameState, PlayerAction, PlayerState, Position } from '@poker/shared';
-import { handKey, openingRangeFor, rangeFraction, REFERENCE_RANGES } from '@poker/shared';
+import {
+  handKey, inTop, modelsFor, NEUTRAL, type OpponentModel, preflopEquity, seatWidth, topRange,
+} from '@poker/shared';
 import { allIn, raiseTo } from './actions';
-import { preflopEquity } from './equity';
-import { inTop, topRange } from './handRanking';
-import { modelsFor, NEUTRAL, type OpponentModel } from './opponentModel';
 import type { PreflopProfile } from './profiles';
 import { SKILLS, type Skill } from './skill';
 
@@ -84,20 +83,6 @@ export function readPreflop(state: GameState): PreflopSpot {
 }
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
-
-const widthCache = new Map<string, number>();
-
-/** Share of hands the Position Guide opens from a seat (the big blind gets a stand-in) */
-export function seatWidth(position: Position | undefined, headsUp: boolean): number {
-  const cacheKey = `${position}:${headsUp}`;
-  let w = widthCache.get(cacheKey);
-  if (w === undefined) {
-    const chart = position ? openingRangeFor(position, headsUp) : null;
-    w = rangeFraction((chart ?? (headsUp ? REFERENCE_RANGES.BB_DEFEND : REFERENCE_RANGES.CO)).hands);
-    widthCache.set(cacheKey, w);
-  }
-  return w;
-}
 
 /**
  * A raise this big relative to the pot narrows (or, if small, widens) the range it

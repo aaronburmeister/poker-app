@@ -1,11 +1,10 @@
 import type { Card, GameState, PlayerAction, PlayerState } from '@poker/shared';
 import { raiseTo } from './actions';
-import { hasDraw } from './draws';
-import { estimateEquityVsCombos } from './equity';
-import { modelsFor, NEUTRAL, type OpponentModel } from './opponentModel';
+import {
+  estimateEquityVsCombos, hasDraw, modelsFor, NEUTRAL, opponentCombos, type OpponentModel, readHand,
+} from '@poker/shared';
 import type { PostflopProfile } from './profiles';
 import { SKILLS, type Skill } from './skill';
-import { opponentCombos, readHand } from './reads';
 
 /**
  * Decisions after the flop. Strength is Monte Carlo equity against each opponent's likely

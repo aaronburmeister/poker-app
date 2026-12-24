@@ -1,6 +1,5 @@
 import type { BotDifficulty, BotPersonalityId, Card, GameState, PlayerAction } from '@poker/shared';
-import { handKey } from '@poker/shared';
-import { handPercentile } from './bot/handRanking';
+import { handKey, handPercentile } from '@poker/shared';
 import { decidePostflop, rollPlan, type HandPlan } from './bot/postflop';
 import { decidePreflop } from './bot/preflop';
 import { POSTFLOP_PROFILES, PREFLOP_PROFILES, type PostflopProfile } from './bot/profiles';

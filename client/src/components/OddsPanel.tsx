@@ -64,7 +64,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
 }) {
   const {
     callAmount, potAfterCall, outOfReach, potOddsPct, implied, spr, texture, onRiver,
-    preflopStrength, betLevel, facing, headsUp, position, myHandKey, canRaise, opponents, toAct, postflopInfo,
+    preflopStrength, betLevel, facing, headsUp, position, postflopPosition, myHandKey, canRaise, opponents, toAct, postflopInfo,
     equityMultiplier, outs, cleanOuts, isMadeHand, equityPct, recommendation, chartCheck, inChart,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   } = useMemo(() => analyzeSpot(state, me, myCards), [state]);
@@ -100,7 +100,12 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
           </div>
           <div className="odds-row">
             <span className="odds-label" />
-            <span className="odds-muted odds-small">{guide.summary}</span>
+            <span className="odds-small">
+              {postflopPosition && <strong>{postflopPosition.label}. </strong>}
+              <span className="odds-muted">
+                {!postflopInfo ? guide.summary : postflopPosition?.text ?? 'No more betting: everyone else is all-in.'}
+              </span>
+            </span>
           </div>
           {chartCheck && (
             <div className="odds-row">
@@ -145,6 +150,12 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
             <span className="odds-label">Your hand</span>
             <span className="odds-value">{postflopInfo.handName}</span>
           </div>
+          {postflopInfo.handNote && (
+            <div className="odds-row">
+              <span className="odds-label" />
+              <span className="odds-muted odds-small">{postflopInfo.handNote}</span>
+            </div>
+          )}
           {texture && (
             <div className="odds-row">
               <span className="odds-label">Board</span>

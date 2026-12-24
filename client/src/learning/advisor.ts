@@ -9,7 +9,8 @@ import { limpToAct } from './limping';
 import { preflopPositionAdvice } from './positionAdvice';
 import { raiseName, readPreflopAction, reraiseAdvice, strengthLevel } from './preflopAction';
 import {
-  boardTexture, impliedOdds, secondBestRisk, sprBand, stackToPot, type BoardTexture, type ImpliedOdds,
+  boardTexture, drawNames, impliedOdds, noPairName, postflopPosition, secondBestRisk, sprBand, stackToPot, type BoardTexture, type ImpliedOdds,
+  type PostflopPosition,
 } from './spotContext';
 
 /**
@@ -615,6 +616,8 @@ export interface SpotAnalysis {
   facing: string;
   headsUp: boolean;
   position: Position | null;
+  /** Who acts first and last from here; null before the flop */
+  postflopPosition: PostflopPosition | null;
   myHandKey: string;
   numLimpers: number;
   facingSingleSmallRaise: boolean;
@@ -624,6 +627,8 @@ export interface SpotAnalysis {
   toAct: number;
   postflopInfo: {
     handName: string;
+    /** Clears up a card that isn't yours alone */
+    handNote: string | null;
     outs: number;
     cleanOuts: number;
     currentRank: HandRank;
@@ -777,13 +782,19 @@ export function analyzeSpot(
     const isPlayingBoard = community.length === 5 && compareHands(current, getBestHand(community)) === 0;
 
     const maxHoleRank = Math.max(...myCards.map(c => RANK_VALUE[c.rank]));
-    const handName = isPlayingBoard
+    const draws = current.rank < HandRank.FLUSH && !isPlayingBoard ? drawNames(myCards, community) : [];
+    const noPair = current.rank === HandRank.HIGH_CARD && !isPlayingBoard ? noPairName(myCards, community) : null;
+    const madeName = isPlayingBoard
       ? `${current.description} (playing the board)`
       : !holeContributes && current.rank >= HandRank.PAIR && current.rank < HandRank.STRAIGHT
         ? `${current.description} — board-made, ${RANK_CHAR[maxHoleRank]} kicker`
-        : current.description;
+        : noPair?.name ?? current.description;
+    // With no pair the draw is the hand, so it comes first
+    const parts = noPair ? [...draws, madeName] : [madeName, ...draws];
+    const joined = parts.join(noPair ? ', ' : ' + ');
+    const handName = joined.charAt(0).toUpperCase() + joined.slice(1);
 
-    return { handName, outs, cleanOuts, currentRank: current.rank, isTopPair, isPlayingBoard, holeContributes };
+    return { handName, handNote: noPair?.note ?? null, outs, cleanOuts, currentRank: current.rank, isTopPair, isPlayingBoard, holeContributes };
   })();
 
   const numOpponents = opponents.length;
@@ -839,7 +850,8 @@ export function analyzeSpot(
   const analysis = {
     callAmount, currentPot, potAfterCall, outOfReach, potOddsPct, implied, secondBest, spr, texture, canRaise, strongDraw,
     calledEquityPct, cardsToRiver, isPreflop,
-    onRiver, preflopStrength, betLevel, facing: raiseName(raises, betLevel), headsUp, position, myHandKey, numLimpers,
+    onRiver, preflopStrength, betLevel, facing: raiseName(raises, betLevel), headsUp, position,
+    postflopPosition: isPreflop ? null : postflopPosition(state, me), myHandKey, numLimpers,
     facingSingleSmallRaise, opponents, toAct, postflopInfo, numOpponents, equityMultiplier,
     outs, cleanOuts, isMadeHand, equityPct, handName,
     chartCheck, inChart,

@@ -71,6 +71,8 @@ export function explainSpot(a: Omit<SpotAnalysis, 'recommendation'>, action: str
     add('position', GUIDE_BY_ID[id].summary + chart, id);
   }
 
+  if (a.postflopPosition) add('position', `${a.postflopPosition.label}. ${a.postflopPosition.text}`);
+
   const shown = a.opponents.filter(o => o.story);
   if (shown.length > 0) {
     add('range', shown.map(o =>

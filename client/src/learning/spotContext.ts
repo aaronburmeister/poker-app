@@ -1,9 +1,87 @@
-import type { Card, PlayerState, Rank, Suit } from '@poker/shared';
+import type { Card, GameState, PlayerState, Rank, Suit } from '@poker/shared';
 import { flushDraw, openEnded, RANKS_HIGH_TO_LOW } from '@poker/shared';
 
 /** What shapes a decision after the flop besides raw equity: stack depth, the board, and future bets */
 
 const value = (r: Rank) => 14 - RANKS_HIGH_TO_LOW.indexOf(r);
+
+// ── Position after the flop ─────────────────────────────────────────────────
+
+export interface PostflopPosition {
+  kind: 'in' | 'out' | 'middle';
+  label: string;
+  text: string;
+}
+
+/**
+ * Whether you act before or after the players still in. Only players who can still bet
+ * count: someone all-in never acts again. Null when that leaves nobody but you.
+ */
+export function postflopPosition(state: GameState, me: PlayerState): PostflopPosition | null {
+  const n = state.players.length;
+  const dealer = state.players.findIndex(p => p.isDealer);
+  // First to act is left of the button; the button itself is last
+  const turn = (p: PlayerState) => (state.players.indexOf(p) - dealer - 1 + n) % n;
+  const rivals = state.players.filter(p => p.id !== me.id && p.status === 'active');
+  if (rivals.length === 0 || dealer < 0) return null;
+  const mine = turn(state.players.find(p => p.id === me.id)!);
+  const after = rivals.filter(p => turn(p) > mine).length;
+  const river = state.phase === 'river';
+  if (after === 0) {
+    return { kind: 'in', label: 'In position', text: river
+      ? 'You act last, so you see what everyone does before you decide.'
+      : 'You act last on every street from here, so you see what everyone does before you decide.' };
+  }
+  if (after === rivals.length) {
+    return { kind: 'out', label: 'Out of position', text: river
+      ? 'You act first, without knowing what the others will do.'
+      : 'You act first on every street from here, so be more careful with middling hands.' };
+  }
+  return { kind: 'middle', label: 'In between',
+    text: `${after} player${after === 1 ? '' : 's'} still in the hand act${after === 1 ? 's' : ''} after you on each street.` };
+}
+
+// ── Naming your hand ─────────────────────────────────────────────────────────
+
+const RANK_WORD: Record<number, string> = { 14: 'Ace', 13: 'King', 12: 'Queen', 11: 'Jack' };
+export const rankWord = (v: number) => RANK_WORD[v] ?? String(v);
+
+function straightTop(ranks: Set<number>): number {
+  for (let top = 14; top >= 5; top--) {
+    if ([0, 1, 2, 3, 4].every(i => ranks.has(top - i) || (top - i === 1 && ranks.has(14)))) return top;
+  }
+  return 0;
+}
+
+/** The draws your own cards are part of: "Flush draw", "Gutshot straight draw", … */
+export function drawNames(hole: Card[], board: Card[]): string[] {
+  if (board.length < 3 || board.length >= 5) return [];
+  const names: string[] = [];
+  if (flushDraw(hole, board)) names.push('flush draw');
+  const there = new Set(board.map(c => value(c.rank)));
+  const all = new Set([...there, ...hole.map(c => value(c.rank))]);
+  if (straightTop(all) === 0) {
+    // Ranks that would give you a straight the board wouldn't give everyone
+    let completing = 0;
+    for (let v = 2; v <= 14; v++) {
+      if (straightTop(new Set([...all, v])) > straightTop(new Set([...there, v]))) completing++;
+    }
+    if (openEnded(hole, board)) names.push('open-ended straight draw');
+    else if (completing >= 2) names.push('double gutshot straight draw');
+    else if (completing === 1) names.push('gutshot straight draw');
+  }
+  return names;
+}
+
+/** With no pair, name your hand by your own highest card: the board's cards are everyone's */
+export function noPairName(hole: Card[], board: Card[]): { name: string; note: string | null } {
+  const mine = Math.max(...hole.map(c => value(c.rank)));
+  const top = Math.max(...board.map(c => value(c.rank)));
+  return {
+    name: `${rankWord(mine)} high`,
+    note: top > mine ? `The ${rankWord(top)} is on the board, so it counts for everyone` : null,
+  };
+}
 
 // ── Stack-to-pot ratio ───────────────────────────────────────────────────────
 

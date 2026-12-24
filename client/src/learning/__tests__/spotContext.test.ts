@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Card, PlayerAction, PlayerState, RoomOptions, Suit } from '@poker/shared';
 import { GameEngine } from '../../../../server/src/GameEngine';
 import { analyzeSpot } from '../advisor';
-import { boardTexture, impliedOdds, secondBestRisk, sprBand, stackToPot } from '../spotContext';
+import { boardTexture, drawNames, impliedOdds, postflopPosition, secondBestRisk, sprBand, stackToPot } from '../spotContext';
 
 const SUITS: Record<string, Suit> = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
 const cards = (t: string): Card[] => t.split(' ').map(c => ({ rank: c[0] as Card['rank'], suit: SUITS[c[1]] }));
@@ -134,7 +134,7 @@ describe('how they shape the advice', () => {
 describe('Why?', () => {
   it('works through the numbers of this hand', () => {
     const a = spot('7h 6h', 'Kh 9h 2c 3d', [...TURN, 120]);
-    expect(concepts(a)).toEqual(['range', 'potOdds', 'implied', 'reverse', 'spr', 'texture']);
+    expect(concepts(a)).toEqual(['position', 'range', 'potOdds', 'implied', 'reverse', 'spr', 'texture']);
     expect(why(a, 'potOdds')).toContain('120 ÷ 340 = 35%');
   });
 
@@ -155,5 +155,80 @@ describe('Why?', () => {
     expect(why(spot('Ks Qd', 'Kh 7s 2c', [...FLOP, 'check']), 'spr')).toContain('one pair');
     expect(why(spot('7d 7h', 'Kh 7s 2c', [...FLOP, 'check']), 'spr')).toContain('building the pot');
     expect(why(spot('Ah 5h', 'Kh 9h 2c', [...FLOP, 'check']), 'spr')).toContain('draw');
+  });
+});
+
+describe('position after the flop', () => {
+  /** Six-handed: UTG folds, HJ raises, everyone folds but the BB (and the button, if `btn`) */
+  function flop(btn: Act | 'fold') {
+    const engine = new GameEngine(
+      [0, 1, 2, 3, 4, 5].map(i => ({ id: `p${i}`, name: `P${i}`, chips: 1000, isBot: false, seatIndex: i, isConnected: true })), OPTS,
+    );
+    engine.startHand();
+    const act = (a: Act | 'fold') =>
+      engine.handleAction(engine.getCurrentPlayerId()!, a === 'fold' ? { type: 'FOLD' } : toAction(a));
+    for (const a of ['fold', 60, 'fold', btn, 'fold', 'call'] as const) act(a);
+    const state = engine.getStateForPlayer(engine.getCurrentPlayerId()!);
+    const kind = (position: string) => postflopPosition(state, state.players.find(p => p.position === position)!)?.kind;
+    return { state, kind };
+  }
+
+  it('is in position against the big blind once the button folds', () => {
+    const { kind } = flop('fold');
+    expect(kind('HJ')).toBe('in');
+    expect(kind('BB')).toBe('out');
+  });
+
+  it('is in between when the button is still in', () => {
+    const { kind } = flop('call');
+    expect([kind('BB'), kind('HJ'), kind('BTN')]).toEqual(['out', 'middle', 'in']);
+  });
+
+  it('ignores all-in players, who never act again', () => {
+    const { state } = flop('call');
+    state.players.find(p => p.position === 'BTN')!.status = 'all-in';
+    const hj = state.players.find(p => p.position === 'HJ')!;
+    expect(postflopPosition(state, hj)?.kind).toBe('in');
+    state.players.find(p => p.position === 'BB')!.status = 'all-in';
+    expect(postflopPosition(state, hj)).toBeNull();
+  });
+
+  it('has the heads-up button acting last', () => {
+    expect(spot('Ks Qd', 'Kh 7s 2c', FLOP).postflopPosition!.kind).toBe('out');
+    expect(spot('Ks Qd', 'Kh 7s 2c', [...FLOP, 'check']).postflopPosition!.kind).toBe('in');
+  });
+
+  it('replaces the opening advice after the flop', () => {
+    expect(spot('Ks Qd', '', []).postflopPosition).toBeNull();
+    expect(why(spot('Ks Qd', 'Kh 7s 2c', [...FLOP, 'check']), 'position')).toMatch(/^In position/);
+  });
+});
+
+describe('naming your hand', () => {
+  const name = (hero: string, board: string) => spot(hero, board, FLOP).postflopInfo!;
+
+  it('names the draw and your own high card, not the board’s ace', () => {
+    const h = name('Ts Qs', '6d Jd Ac');
+    expect(h.handName).toBe('Gutshot straight draw, Queen high');
+    expect(h.handNote).toBe('The Ace is on the board, so it counts for everyone');
+  });
+
+  it('has no note when the high card is yours', () => {
+    expect(name('As 4d', 'Kh 9s 7c')).toMatchObject({ handName: 'Ace high', handNote: null });
+  });
+
+  it('adds draws to a made hand', () => {
+    expect(name('Kh 8h', 'Ks 7h 2h').handName).toMatch(/^Pair of Kings \+ flush draw$/);
+  });
+
+  it.each([
+    ['9s 8d', '7h 6c 2d', ['open-ended straight draw']],
+    ['9s 7d', 'Jh 8c 5d', ['double gutshot straight draw']],
+    ['Ah 4h', '2h 3c Kh', ['flush draw', 'gutshot straight draw']],
+    ['Ks 2d', '9h 8c 7d', []],
+    ['As Kd', '9h 8c 7d 6s', []], // the board's own draw: a five or ten helps everyone
+    ['9s 8d', '7h 6c Td', []],    // already a straight
+  ])('%s on %s: %j', (hole, board, draws) => {
+    expect(drawNames(cards(hole), cards(board))).toEqual(draws);
   });
 });

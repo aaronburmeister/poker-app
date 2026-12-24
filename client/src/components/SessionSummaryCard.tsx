@@ -13,6 +13,11 @@ function bb(n: number): string {
   return `${signed(n)} BB`;
 }
 
+/** River chances are often tiny, so keep a decimal below 10% */
+function fmtChance(p: number): string {
+  return `${p < 10 ? p.toFixed(1).replace(/\.0$/, '') : Math.round(p)}%`;
+}
+
 export function SessionSummaryCard({ session }: Props) {
   if (!session || session.hands === 0) {
     return (
@@ -83,6 +88,32 @@ export function SessionSummaryCard({ session }: Props) {
           </div>
         )}
 
+        <div className="session-stat">
+          <span className="session-label">River luck</span>
+          <span className="session-value">
+            {s.luck.showdowns === 0 ? <span className="session-muted">No showdowns yet</span> : (
+              <>
+                {s.luck.rescues} rescue{s.luck.rescues === 1 ? '' : 's'}, {s.luck.badBeats} bad beat{s.luck.badBeats === 1 ? '' : 's'}
+                <span className="session-muted"> (in {s.luck.showdowns} showdown{s.luck.showdowns === 1 ? '' : 's'})</span>
+                <br />
+                Luck score: <span className={s.luck.bb >= 0 ? 'session-up' : 'session-down'}>{bb(s.luck.bb)}</span>
+              </>
+            )}
+          </span>
+        </div>
+
+        {s.luck.biggestRescue && (
+          <div className="session-stat">
+            <span className="session-label">Biggest rescue</span>
+            <span className="session-value">
+              Won with a {fmtChance(s.luck.biggestRescue.equityPct)} chance
+              <span className="session-muted">
+                {' '}({s.luck.biggestRescue.outs} out{s.luck.biggestRescue.outs === 1 ? '' : 's'}, hand #{s.luck.biggestRescue.handNumber})
+              </span>
+            </span>
+          </div>
+        )}
+
         {(s.followedBbPerHand !== null || s.deviatedBbPerHand !== null) && (
           <div className="session-stat">
             <span className="session-label">Following the advice</span>
@@ -111,7 +142,9 @@ export function SessionSummaryCard({ session }: Props) {
 
       <p className="session-footnote">
         The compliance score compares your decisions with the Odds Assistant's rules of thumb, not perfect
-        play, so going your own way is sometimes right. Results are in big blinds (BB) so they stay comparable
+        play, so going your own way is sometimes right. A river rescue is a showdown you won after being behind
+        before the last card; a bad beat is one you lost as the favourite. The luck score is what you won beyond
+        what those odds were worth. Results are in big blinds (BB) so they stay comparable
         as the blinds rise. Over a few dozen hands, luck still dominates.
       </p>
     </div>

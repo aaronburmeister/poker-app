@@ -1,3 +1,4 @@
+import type { RiverLuck } from '@poker/shared';
 import type { ActionKind, ReviewedDecision } from './handReview';
 
 /**
@@ -8,6 +9,18 @@ import type { ActionKind, ReviewedDecision } from './handReview';
  * Results are measured in big blinds rather than chips, so hands stay comparable as the
  * blinds go up and stacks reset between games.
  */
+
+export interface SessionLuck {
+  /** Showdowns that went to the river */
+  showdowns: number;
+  rescues: number;
+  badBeats: number;
+  /** Big blinds won beyond what the odds before the river were worth */
+  bb: number;
+  biggestRescue: { equityPct: number; outs: number; gameNumber: number; handNumber: number } | null;
+}
+
+export const NO_LUCK: SessionLuck = { showdowns: 0, rescues: 0, badBeats: 0, bb: 0, biggestRescue: null };
 
 export interface SessionData {
   /** roomCode:playerId — a new seat starts a new session */
@@ -28,6 +41,8 @@ export interface SessionData {
   deviations: Record<string, number>;
   games: number;
   gamesWon: number;
+  /** Missing in sessions saved before this was added */
+  luck?: SessionLuck;
   /** Last hand recorded, so a hand is never counted twice (e.g. after a refresh) */
   lastHand: { gameNumber: number; handNumber: number } | null;
   lastGameOver: number;
@@ -62,6 +77,23 @@ export interface HandResult {
   /** Chips you put in this hand (after any uncalled bet came back) */
   contributed: number;
   review: ReviewedDecision[];
+  /** Your river luck, if the hand reached a showdown */
+  luck?: RiverLuck;
+}
+
+function addLuck(total: SessionLuck, hand: HandResult): SessionLuck {
+  const l = hand.luck;
+  if (!l) return total;
+  const rescue = l.outcome === 'rescue';
+  return {
+    showdowns: total.showdowns + 1,
+    rescues: total.rescues + (rescue ? 1 : 0),
+    badBeats: total.badBeats + (l.outcome === 'badBeat' ? 1 : 0),
+    bb: total.bb + l.chips / hand.bigBlind,
+    biggestRescue: rescue && (!total.biggestRescue || l.equityPct < total.biggestRescue.equityPct)
+      ? { equityPct: l.equityPct, outs: l.outs, gameNumber: hand.gameNumber, handNumber: hand.handNumber }
+      : total.biggestRescue,
+  };
 }
 
 const ADVICE_KIND: Record<string, ActionKind> = { FOLD: 'FOLD', CHECK: 'CHECK', CALL: 'CALL', RAISE: 'RAISE', BET: 'RAISE' };
@@ -105,6 +137,7 @@ export function recordHand(session: SessionData, hand: HandResult): SessionData 
       ? { count: session.deviatedHands.count + 1, netBb: session.deviatedHands.netBb + netBb }
       : session.deviatedHands,
     deviations,
+    luck: addLuck(session.luck ?? NO_LUCK, hand),
     lastHand: { gameNumber: hand.gameNumber, handNumber: hand.handNumber },
   };
 }
@@ -180,6 +213,7 @@ export interface SessionSummary {
   biggestPot: SessionData['biggestPot'];
   games: number;
   gamesWon: number;
+  luck: SessionLuck;
   decisions: number;
   /** Decisions that matched the Odds Assistant */
   matched: number;
@@ -223,6 +257,7 @@ export function summarize(session: SessionData): SessionSummary {
     biggestPot: session.biggestPot,
     games: session.games,
     gamesWon: session.gamesWon,
+    luck: session.luck ?? NO_LUCK,
     decisions,
     matched: session.matched,
     compliancePct,

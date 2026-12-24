@@ -10,3 +10,4 @@ export * from './strategy/handRanking';
 export * from './strategy/draws';
 export * from './strategy/opponentModel';
 export * from './strategy/reads';
+export * from './strategy/luck';

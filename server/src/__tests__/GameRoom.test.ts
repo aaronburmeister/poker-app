@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RoomOptions } from '@poker/shared';
+import { riverLuck } from '@poker/shared';
 import { GameRoom, DEFAULT_TIMING } from '../GameRoom';
 import { MAX_THINK_MS } from '../bot/timing';
 
@@ -419,6 +420,31 @@ describe('GameRoom — player stats', () => {
     room.startGame(hostId);
     room.handleAction(currentId(room), { type: 'FOLD' });
     expect(room.getStateForPlayer(hostId).playerStats![hostId].hands).toBe(handsPlayed + 1);
+  });
+
+  it('counts river rescues and bad beats, matching what each player can work out', () => {
+    const { room, hostId, guestId } = twoHumans({ startingChips: 10_000 });
+    room.startGame(hostId);
+    let rescues = 0, badBeats = 0, net = 0;
+    for (let hand = 0; hand < 60; hand++) {
+      while (room.getPhase() !== 'showdown') {
+        const id = currentId(room);
+        try { room.handleAction(id, { type: 'CHECK' }); } catch { room.handleAction(id, { type: 'CALL' }); }
+      }
+      const mine = riverLuck(room.getStateForPlayer(hostId));
+      const theirs = riverLuck(room.getStateForPlayer(guestId));
+      expect(mine).toEqual(theirs);
+      if (mine[hostId].outcome === 'rescue') rescues++;
+      if (mine[hostId].outcome === 'badBeat') badBeats++;
+      net += mine[hostId].chips + mine[guestId].chips;
+      vi.advanceTimersByTime(DEFAULT_TIMING.showdownDelayMs);
+    }
+    const stats = room.getStateForPlayer(hostId).playerStats!;
+    expect(stats[hostId]).toMatchObject({ showdowns: 60, riverRescues: rescues, badBeats });
+    // Heads-up, one player's rescue is the other's bad beat
+    expect(stats[guestId]).toMatchObject({ riverRescues: badBeats, badBeats: rescues });
+    expect(rescues + badBeats).toBeGreaterThan(0);
+    expect(net).toBeCloseTo(0);
   });
 
   it("changing a bot's personality resets that bot's stats only", () => {

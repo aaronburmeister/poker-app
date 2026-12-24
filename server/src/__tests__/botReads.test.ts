@@ -32,7 +32,7 @@ function stats(hands: number, vpip: number, pfr: number, af: number, wtsd: numbe
   const calls = Math.round(postflop / (af + 1));
   const sawFlop = Math.round(hands * vpip * 0.8);
   return {
-    hands, vpip: Math.round(hands * vpip), vpipBaseline: hands * 0.23, pfr: Math.round(hands * pfr),
+    riverRescues: 0, badBeats: 0, hands, vpip: Math.round(hands * vpip), vpipBaseline: hands * 0.23, pfr: Math.round(hands * pfr),
     postflopAggressive: postflop - calls, postflopCalls: calls, sawFlop, showdowns: Math.round(sawFlop * wtsd),
   };
 }

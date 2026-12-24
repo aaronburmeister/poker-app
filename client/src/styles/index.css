@@ -1401,6 +1401,12 @@ body {
   border-bottom: 1px solid #1f2937;
   font-variant-numeric: tabular-nums;
 }
+.stats-luck { white-space: nowrap; }
+@media (max-width: 480px) {
+  .stats-table { font-size: 0.76rem; }
+  .stats-table th { font-size: 0.62rem; letter-spacing: 0; }
+  .stats-table th, .stats-table td { padding-left: 3px; padding-right: 3px; }
+}
 .stats-row--me td { background: rgba(37,99,235,0.12); }
 
 .stats-section-title {

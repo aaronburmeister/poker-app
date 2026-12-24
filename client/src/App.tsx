@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameState } from '@poker/shared';
+import { riverLuck } from '@poker/shared';
 import { socket } from './socket';
 import { MainMenu } from './components/MainMenu';
 import { PokerTable } from './components/PokerTable';
@@ -82,6 +83,7 @@ export default function App() {
             winnings,
             contributed: me.totalBetThisHand,
             review,
+            luck: riverLuck(state)[state.myPlayerId],
           }));
         }
         setHandHistory(prev => [

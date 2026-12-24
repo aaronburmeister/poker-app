@@ -49,6 +49,12 @@ export const STAT_DEFINITIONS: StatDefinition[] = [
       "they rarely fold once they've seen a flop: value bet them and don't bluff. Much lower means they give up " +
       'easily, so bluffs work better.',
   },
+  {
+    name: 'Luck',
+    full: 'River rescues and bad beats',
+    text: '"+2 −1" means two river rescues (won a showdown after being behind before the last card) and one ' +
+      'bad beat (lost one as the favourite). It says who the cards have helped, not how well anyone plays.',
+  },
 ];
 
 export interface StyleAdvice {

@@ -222,6 +222,7 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 - [x] **Random personality, the default.** A Random bot is dealt a secret personality: the lobby shows only "Random" (the server doesn't send the real one), and the game-over screen reveals it ("was secretly a Maniac"). It's kept through rematches. Choose a personality to practise against a particular style.
 - [x] **Four-color deck** (Settings → Cards). Spades black, hearts red, diamonds blue, clubs green, so no two suits share a color. It applies to every card: the table, hand history, drills and guides. Saved with the other settings, off by default.
 - [ ] Keyboard shortcuts at the table (F / C / R), like the drills. (Raise presets moved to Phase 3, Action panel.)
+- [x] **River luck** (`shared/src/strategy/luck.ts`), from the exact odds before the last card at each showdown. Player Stats shows everyone's river rescues and bad beats; the session summary adds your biggest rescue and a luck score in big blinds. Hands that end before a showdown can't count, and neither does luck on the flop or turn.
 
 ---
 

@@ -3,7 +3,7 @@ import type {
   BotDifficulty, BotPersonalityChoice, BotPersonalityId, GameOverInfo, GameState, PlayerAction, PlayerPreferences,
   PlayerStats, RoomOptions, Standing,
 } from '@poker/shared';
-import { addStats, DEFAULT_BOT_DIFFICULTY, EMPTY_STATS, tallyHand } from '@poker/shared';
+import { addStats, DEFAULT_BOT_DIFFICULTY, EMPTY_STATS, riverLuck, tallyHand } from '@poker/shared';
 import { GameEngine } from './GameEngine';
 import { BotPlayer } from './BotPlayer';
 
@@ -447,7 +447,12 @@ export class GameRoom {
     const engine = this.engine!;
     if (engine.getHandNumber() === this.statsTalliedHand) return;
     this.statsTalliedHand = engine.getHandNumber();
-    const tally = tallyHand(engine.getHandLog(), engine.getDealtInIds());
+    const dealtIn = engine.getDealtInIds();
+    const tally = tallyHand(engine.getHandLog(), dealtIn);
+    for (const [id, luck] of Object.entries(riverLuck(engine.getStateForPlayer(dealtIn[0])))) {
+      if (luck.outcome === 'rescue') tally[id].riverRescues++;
+      if (luck.outcome === 'badBeat') tally[id].badBeats++;
+    }
     for (const [id, handStats] of Object.entries(tally)) {
       this.stats.set(id, addStats(this.stats.get(id) ?? EMPTY_STATS, handStats));
     }

@@ -23,10 +23,15 @@ export interface PlayerStats {
   postflopCalls: number;
   sawFlop: number;
   showdowns: number;
+  /** Showdowns won against the odds before the river (see strategy/luck.ts) */
+  riverRescues: number;
+  /** Showdowns lost as the favourite before the river */
+  badBeats: number;
 }
 
 export const EMPTY_STATS: PlayerStats = {
   hands: 0, vpip: 0, vpipBaseline: 0, pfr: 0, postflopAggressive: 0, postflopCalls: 0, sawFlop: 0, showdowns: 0,
+  riverRescues: 0, badBeats: 0,
 };
 
 /**
@@ -122,6 +127,8 @@ export function addStats(a: PlayerStats, b: PlayerStats): PlayerStats {
     postflopCalls: a.postflopCalls + b.postflopCalls,
     sawFlop: a.sawFlop + b.sawFlop,
     showdowns: a.showdowns + b.showdowns,
+    riverRescues: a.riverRescues + b.riverRescues,
+    badBeats: a.badBeats + b.badBeats,
   };
 }
 

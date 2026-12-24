@@ -121,7 +121,7 @@ describe('skills by difficulty', () => {
 
   it('only Experts read opponents from their stats', () => {
     const maniac: PlayerStats = {
-      hands: 200, vpip: 124, vpipBaseline: 46, pfr: 94, postflopAggressive: 168, postflopCalls: 18,
+      riverRescues: 0, badBeats: 0, hands: 200, vpip: 124, vpipBaseline: 46, pfr: 94, postflopAggressive: 168, postflopCalls: 18,
       sawFlop: 99, showdowns: 30,
     };
     const river = (stats?: PlayerStats) => headsUp(['Qs Jd', '9h 8h'], 'Ah Kc 9d 7s 2h',

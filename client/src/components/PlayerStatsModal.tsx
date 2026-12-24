@@ -38,6 +38,7 @@ export function PlayerStatsModal({ state, onClose, showReads = false }: Props) {
               <th title="Preflop raise">PFR</th>
               <th title="Aggression factor after the flop">AF</th>
               <th title="Went to showdown, after seeing the flop">WTSD</th>
+              <th title="River rescues (+) and bad beats (−)">Luck</th>
               {showReads && <th>Plays like</th>}
             </tr>
           </thead>
@@ -56,6 +57,7 @@ export function PlayerStatsModal({ state, onClose, showReads = false }: Props) {
                   <td>{fmtPct(line.pfrPct)}</td>
                   <td>{fmtAf(line.af)}</td>
                   <td>{fmtPct(line.wtsdPct)}</td>
+                  <td className="stats-luck">{stats.showdowns > 0 ? `+${stats.riverRescues} −${stats.badBeats}` : '–'}</td>
                   {showReads && (
                     <td>
                       {style

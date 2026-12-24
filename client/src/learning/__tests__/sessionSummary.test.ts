@@ -119,3 +119,25 @@ describe('summarize', () => {
     expect([resultBand(11), resultBand(10), resultBand(-10), resultBand(-11)]).toEqual(['winning', 'even', 'even', 'losing']);
   });
 });
+
+describe('river luck', () => {
+  const luck = (over: object) => ({ equityPct: 40, outs: 17, outcome: null, chips: 0, ...over });
+
+  it('adds up rescues, bad beats and the luck score, and keeps the longest shot', () => {
+    let s = emptySession('ROOM:me');
+    s = recordHand(s, hand({ luck: luck({ outcome: 'rescue', equityPct: 20, outs: 9, chips: 200 }) }));
+    s = recordHand(s, hand({ luck: luck({ outcome: 'rescue', equityPct: 4.5, outs: 2, chips: 100 }) }));
+    const longest = handNo;
+    s = recordHand(s, hand({ luck: luck({ outcome: 'rescue', equityPct: 30, outs: 13 }) }));
+    s = recordHand(s, hand({ bigBlind: 40, luck: luck({ outcome: 'badBeat', chips: -200 }) }));
+    s = recordHand(s, hand({})); // no showdown
+    expect(summarize(s).luck).toMatchObject({ showdowns: 4, rescues: 3, badBeats: 1, bb: 10 });
+    expect(summarize(s).luck.biggestRescue).toMatchObject({ outs: 2, handNumber: longest });
+  });
+
+  it('copes with a session saved before luck was tracked', () => {
+    const old = emptySession('ROOM:me');
+    expect(summarize(old).luck.showdowns).toBe(0);
+    expect(summarize(recordHand(old, hand({ luck: luck({ outcome: 'rescue' }) }))).luck.rescues).toBe(1);
+  });
+});

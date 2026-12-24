@@ -72,7 +72,7 @@ The guide text lives in `client/src/learning/positionGuide.ts`. The charts are i
 
 ---
 
-## Phase 3 — Smarter Odds Assistant
+## Phase 3 — Smarter Odds Assistant ✅
 
 Includes feedback from a Gemini review (December 2026), mostly about the implied-odds maths.
 
@@ -102,7 +102,7 @@ Split into three parts, one PR each:
 - [x] **Built-in "Why?" (3c)** (`client/src/learning/explain.ts`) instead of a Google search: the ideas behind the advice with this hand's numbers, a plain-words meaning for each, and a link to the Position Guide. Also in the post-hand review.
 
 ### Action panel
-- [ ] **Name the action properly.**
+- [x] **Name the action properly** (`client/src/learning/limping.ts`), on the buttons, seats, advice, hand history and review.
   - Preflop, calling just the big blind is a **limp**: the button should say "Limp 20", not "Call 20".
   - From the small blind it's usually called **completing** ("Complete 10").
   - The big blind with no raise keeps "Check".
@@ -114,7 +114,7 @@ Split into three parts, one PR each:
   - **All-in**, and **Custom**: a number field (Enter sends it) that keeps the amount between the minimum raise and all-in.
   - Sizes are rounded to the small blind. One below the legal minimum shows as "Min"; any that would use your whole stack are left to All-in.
   - Custom starts at 3× preflop or ⅔ pot after the flop, ready to adjust.
-- [ ] **Start at the Odds Assistant's size.** When the assistant is on and recommends a bet or raise, mark the sizes in its suggested range on the panel.
+- [x] **Start at the Odds Assistant's size.** When the assistant is on and recommends a bet or raise, the panel shows its range and stars the sizes inside it. Custom starts in the middle of the range.
 
 ---
 

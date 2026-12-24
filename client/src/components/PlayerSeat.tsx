@@ -2,6 +2,7 @@ import type { Card, LastAction, PlayerState, PlayerStats, Position } from '@poke
 import { POSITION_NAMES, statLine } from '@poker/shared';
 import { fmtAf, fmtPct } from '../learning/statsGuide';
 import { GUIDE_BY_ID, guideFor } from '../learning/positionGuide';
+import type { LimpKind } from '../learning/limping';
 import type { CardGlow } from '../learning/winningCards';
 import { CardComponent } from './CardComponent';
 
@@ -10,6 +11,8 @@ interface Props {
   isCurrentTurn: boolean;
   isSelf: boolean;
   lastAction?: LastAction;
+  /** Their call was just the big blind: show LIMPED or COMPLETED */
+  limp?: LimpKind | null;
   headsUp: boolean;
   /** Session stats, shown as a HUD line when given */
   stats?: PlayerStats;
@@ -46,11 +49,11 @@ function fmtChips(n: number): string {
   return n.toLocaleString();
 }
 
-function formatActionLabel(action: LastAction): string {
+function formatActionLabel(action: LastAction, limp?: LimpKind | null): string {
   const amt = action.amount !== undefined ? ` ${action.amount.toLocaleString()}` : '';
   switch (action.actionText) {
     case 'checks':       return 'CHECKED';
-    case 'calls':        return `CALLED${amt}`;
+    case 'calls':        return `${limp === 'limp' ? 'LIMPED' : limp === 'complete' ? 'COMPLETED' : 'CALLED'}${amt}`;
     case 'bets':         return `BET${amt}`;
     case 'raises to':    return `RAISED TO${amt}`;
     case 'goes all-in for': return `ALL IN${amt}`;
@@ -58,7 +61,7 @@ function formatActionLabel(action: LastAction): string {
   }
 }
 
-export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp, stats, onOpenStats, sideBet, glowFor }: Props) {
+export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, limp, headsUp, stats, onOpenStats, sideBet, glowFor }: Props) {
   const isFolded = player.status === 'folded';
   const isAllIn = player.status === 'all-in';
   const isOut = player.status === 'sitting-out';
@@ -70,7 +73,7 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, headsUp,
 
   const isLastActor = lastAction?.playerId === player.id;
   // Don't show action label when a permanent status badge already covers it
-  const actionLabel = isLastActor && !isFolded && !isOut ? formatActionLabel(lastAction!) : null;
+  const actionLabel = isLastActor && !isFolded && !isOut ? formatActionLabel(lastAction!, limp) : null;
 
   const position = player.position;
   const positionTip = position

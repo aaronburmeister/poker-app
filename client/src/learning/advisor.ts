@@ -5,6 +5,7 @@ import {
 } from '@poker/shared';
 import { explainSpot, type WhyPoint } from './explain';
 import { callingRanges, readOpponents, type OpponentRange } from './opponentRanges';
+import { limpToAct } from './limping';
 import { preflopPositionAdvice } from './positionAdvice';
 import { raiseName, readPreflopAction, reraiseAdvice, strengthLevel } from './preflopAction';
 import {
@@ -287,6 +288,8 @@ export interface Recommendation {
   action: 'FOLD' | 'CALL' | 'RAISE' | 'CHECK' | 'BET';
   reason: string;
   raiseSuggestion?: RaiseSuggestion;
+  /** The proper name for this call, when it's just the big blind */
+  callName?: 'LIMP' | 'COMPLETE';
   /** The ideas behind the advice, for "Why?" */
   why?: WhyPoint[];
 }
@@ -841,5 +844,13 @@ export function analyzeSpot(
     outs, cleanOuts, isMadeHand, equityPct, handName,
     chartCheck, inChart,
   };
-  return { ...analysis, recommendation: { ...recommendation, why: explainSpot(analysis, recommendation.action) } };
+  const limp = recommendation.action === 'CALL' ? limpToAct(state, me) : null;
+  return {
+    ...analysis,
+    recommendation: {
+      ...recommendation,
+      ...(limp && { callName: limp === 'limp' ? 'LIMP' as const : 'COMPLETE' as const }),
+      why: explainSpot(analysis, recommendation.action),
+    },
+  };
 }

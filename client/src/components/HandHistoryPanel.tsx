@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Card, GamePhase, HandLogEntry, Position, ShowdownHandInfo, WinnerInfo } from '@poker/shared';
 import type { ReviewedDecision } from '../learning/handReview';
 import { POSITION_NAMES } from '@poker/shared';
+import { actionWords } from '../learning/limping';
 import { WhyList } from './WhyList';
 
 export interface CompletedHand {
@@ -53,7 +54,7 @@ function streetCardsText(street: GamePhase, communityCards: Card[]): string {
 function adviceText(d: ReviewedDecision): string {
   const s = d.advice.raiseSuggestion;
   const size = s ? ` ${s.min === s.max ? fmtChips(s.min) : `${fmtChips(s.min)}–${fmtChips(s.max)}`}` : '';
-  return `${d.advice.action}${size}`;
+  return `${d.advice.callName ?? d.advice.action}${size}`;
 }
 
 function verdictMark(d: ReviewedDecision): string {
@@ -77,7 +78,7 @@ function handToPlainText(hand: CompletedHand): string {
     }
     if (!entry.isStreetMarker) {
       const amt = entry.amount !== undefined ? ` ${fmtChips(entry.amount)}` : '';
-      lines.push(`  ${entry.playerName} ${entry.actionText}${amt}`);
+      lines.push(`  ${entry.playerName} ${actionWords(hand.log, entry)}${amt}`);
     }
   }
 
@@ -232,7 +233,7 @@ function HandEntry({ hand }: { hand: CompletedHand }) {
                 {!entry.isStreetMarker && (
                   <div className="hh-log-entry">
                     <span className="hh-player-name">{entry.playerName}</span>
-                    {' '}{entry.actionText}{amt}
+                    {' '}{actionWords(hand.log, entry)}{amt}
                   </div>
                 )}
               </div>

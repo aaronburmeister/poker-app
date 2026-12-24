@@ -14,6 +14,7 @@ import { PlayerStatsModal } from './PlayerStatsModal';
 import { SessionSummaryCard } from './SessionSummaryCard';
 import type { SessionData } from '../learning/sessionSummary';
 import { guideFor, type GuideId } from '../learning/positionGuide';
+import { seatLimp } from '../learning/limping';
 import { glowFor, showdownWinnerIds, winningCardKeys } from '../learning/winningCards';
 import { DEFAULT_ASPECT, seatSpots, type BoardBox } from '../layout/tableLayout';
 import { COMPACT_QUERY, PORTRAIT_QUERY, useMediaQuery } from '../layout/useMediaQuery';
@@ -189,6 +190,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
             isCurrentTurn={i === state.currentPlayerIndex && state.phase !== 'showdown' && state.phase !== 'waiting'}
             isSelf={player.id === state.myPlayerId}
             lastAction={state.roundActions[player.id]}
+            limp={state.phase === 'preflop' ? seatLimp(state.handLog, player.id) : null}
             headsUp={headsUp}
             stats={settings.showStats ? state.playerStats?.[player.id] : undefined}
             onOpenStats={() => setStatsOpen(true)}
@@ -217,6 +219,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
     <ActionPanel
       key={`${state.handNumber}-${state.phase}-${state.currentPlayerIndex}-${state.currentBet}`}
       state={state}
+      showAdvice={settings.showOdds}
     />
   );
 

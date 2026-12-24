@@ -76,17 +76,25 @@ The guide text lives in `client/src/learning/positionGuide.ts`. The charts are i
 
 Includes feedback from a Gemini review (December 2026), mostly about the implied-odds maths.
 
+Split into three parts, one PR each:
+
+- **3a. Fix wrong advice** ✅: count raises, isolate limpers, legal bet sizes.
+- **3b. Real equity**: Monte Carlo against likely ranges.
+- **3c. Better reasoning**: implied odds, SPR and board texture, built-in explanations.
+
 ### Advice
 - [ ] **Monte Carlo equity** in a Web Worker, against random hands or a range estimated from the action. It replaces both the fixed made-hand equity table and the rule-of-2/4 estimate for draws. The panel already enumerates every runout for the hand distribution, so the building blocks are there.
-- [ ] **Count raises from the action log** instead of guessing from `currentBet / BB`. A standard 3-bet (about 7.5 BB) is classified as an open raise today, so the 3-bet advice almost never triggers.
-- [ ] **Isolate limpers.** Pots where everyone folded to you now use the position charts (Phase 2). After one or more limps, "Strong" hands are still told to call. Raise to isolate instead (the sizing already adds 1 BB per limper).
+- [x] **Count raises from the action log (3a)** (`client/src/learning/preflopAction.ts`) instead of guessing from `currentBet / BB`, which called a standard 3-bet an open raise. One very big raise still counts as a stronger range.
+- [x] **Rewrite the advice against 3-bets and 4-bets (3a).** It almost never showed before, so its mistakes went unnoticed: it folded JJ and TT, called with hands like JTs, and described AQs as AK. It now goes by the exact hand, and accounts for whether you've already put money in, the stacks, the price, heads-up play and short-stack shoves.
+- [x] **Isolate limpers (3a).** Strong hands raise after one or more limps instead of calling, 1 BB bigger per limper.
 - [ ] **Real implied-odds maths.** Today the panel only says "Up to X more at stake if you hit", and X adds up every opponent's whole stack, even though you can never win more than your own stack from each of them.
   - **The standard calculation:** when your equity *e* is short of the price, you need to win roughly *W* ≥ call ÷ *e* − (pot + call) more on later streets when you hit, for the call to pay.
   - **Shown in the panel:** e.g. "To make this call worthwhile you need to win about 340 more when you hit; the effective stack behind is 900."
   - **Effective stacks:** cap the opponents' chips (and the deep-stack logic) at the effective stack, the smaller of yours and theirs.
   - **Reverse implied odds:** discount hands that hit but are often second best (weak kickers, low flushes).
 - [ ] **Stack-to-pot ratio (SPR)** and **board texture** (dry vs. wet, paired, monotone) in postflop advice.
-- [ ] **Clamp suggested bet sizes** to the legal minimum raise. Half-pot can be below it in small pots.
+- [x] **Legal bet sizes only (3a).** Suggestions run from the minimum raise to all-in, become "all-in" when they'd use half your stack, and turn into a call when you can't raise.
+- [ ] **Price calls correctly when short-stacked.** Pot odds use the full bet even when you can't cover it, which overstates the equity you need. Fix with 3b.
 - [ ] Replace the "Why?" Google search with built-in explanations that link to the Position Guide, glossary, and so on.
 
 ### Action panel

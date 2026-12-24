@@ -3,6 +3,7 @@ import {
   getBestHand, compareHands, HandRank, handKey, openingRangeFor, REFERENCE_RANGES, type ReferenceRange,
 } from '@poker/shared';
 import { preflopPositionAdvice } from './positionAdvice';
+import { raiseName, readPreflopAction, reraiseAdvice, strengthLevel } from './preflopAction';
 
 /**
  * The Odds Assistant's analysis: hand strength, equity estimates, pot odds and a
@@ -98,6 +99,7 @@ const PREFLOP_HU_EQUITY: Record<string, number> = {
 // As bet level rises the opponent's range tightens. Medium hands lose equity
 // disproportionately (dominated kickers, coin-flips with premium pairs).
 // betLevel 0 = blinds / no raise | 1 = open raise | 2 = 3-bet | 3 = 4-bet | 4 = 5-bet+
+// (a very big raise counts as a higher level: see strengthLevel in preflopAction.ts)
 
 const RANGE_EQUITY_FACTOR: Record<'Premium' | 'Strong' | 'Playable' | 'Speculative' | 'Weak',
   readonly [number, number, number, number, number]> = {
@@ -134,9 +136,9 @@ function calcRangeEquity(
 
 // Range label shown in the panel when facing raised aggression
 export const BET_LEVEL_LABEL: Record<number, string> = {
-  2: 'vs 3-bet range (TT+/AK/AJs+)',
-  3: 'vs 4-bet range (QQ+/AK)',
-  4: 'vs 5-bet range (KK+)',
+  2: 'vs a typical range of TT+, AK, AJs+',
+  3: 'vs a typical range of QQ+, AK',
+  4: 'vs a typical range of KK+',
 };
 
 // ── Static preflop hand tier matrix ──────────────────────────────────────────
@@ -396,6 +398,16 @@ export interface Recommendation {
   raiseSuggestion?: RaiseSuggestion;
 }
 
+/** Make a suggested size legal: at least the minimum raise, at most all-in */
+function legalSizes(s: RaiseSuggestion, minRaise: number, allIn: number, jam: boolean): RaiseSuggestion {
+  // Raising to more than half your stack commits you anyway
+  if (jam || minRaise >= allIn || s.min >= allIn / 2) return { min: allIn, max: allIn, label: 'all-in' };
+  const min = Math.max(minRaise, s.min);
+  const max = Math.min(allIn, Math.max(min, s.max));
+  if (max === minRaise) return { min, max, label: 'the minimum' };
+  return { min, max, label: min > s.min ? `${s.label}, at least the minimum` : s.label };
+}
+
 function calcRaiseSuggestion(
   currentPot: number,
   callAmount: number,
@@ -408,6 +420,7 @@ function calcRaiseSuggestion(
   equityPct: number,
   isMadeHand: boolean,
   numLimpers: number,
+  raises: number,
 ): RaiseSuggestion {
   const cap = (n: number) => Math.min(Math.round(n), myBet + myChips);
 
@@ -420,6 +433,8 @@ function calcRaiseSuggestion(
         max: cap(3 * bigBlind + extra),
         label: numLimpers > 0 ? '2.5–3× big blind, +1 BB per limper' : '2.5–3× big blind',
       };
+    } else if (raises >= 2) {
+      return { min: cap(2.2 * currentBet), max: cap(2.5 * currentBet), label: '2.2–2.5× the re-raise' };
     } else {
       // Facing a raise: 3-bet to ~3–4× the raise
       return { min: cap(3 * currentBet), max: cap(4 * currentBet), label: '3–4× the raise' };
@@ -456,6 +471,13 @@ interface PositionContext {
   numLimpers: number;
   /** Facing one raise of at most 3 BB, with no callers yet */
   facingSingleSmallRaise: boolean;
+  /** Raises so far before the flop */
+  raises: number;
+  iEntered: boolean;
+  effectiveBB: number;
+  shortShove: boolean;
+  /** Raising is legal, and someone could call it */
+  canRaise: boolean;
 }
 
 function getRecommendation(
@@ -475,24 +497,25 @@ function getRecommendation(
   numOpponents: number,
   isMadeHand: boolean,
   betLevel: number,
-  isDeepStack: boolean,
-  isPair: boolean,
-  pairRank: number,
-  hiCard: number,
   ctx: PositionContext,
 ): Recommendation {
   const facingBet = callAmount > 0;
   const edge = equityPct - potOddsPct;
   const isPreflop = cardsToRiver === 2 && !handName;
 
-  function withRaise(action: 'RAISE' | 'BET', reason: string): Recommendation {
+  function withRaise(action: 'RAISE' | 'BET', reason: string, jam = false): Recommendation {
+    if (!ctx.canRaise) {
+      return facingBet
+        ? { action: 'CALL', reason: "Your hand is strong enough to raise, but you can't raise here (or nobody is left to call it). Call." }
+        : { action: 'CHECK', reason: 'Nobody can call a bet, so just check.' };
+    }
     return {
       action,
       reason,
-      raiseSuggestion: calcRaiseSuggestion(
+      raiseSuggestion: legalSizes(calcRaiseSuggestion(
         currentPot, callAmount, myBet, bigBlind, minRaise, myChips, isPreflop, currentBet, equityPct, isMadeHand,
-        ctx.numLimpers,
-      ),
+        ctx.numLimpers, ctx.raises,
+      ), minRaise, myBet + myChips, jam),
     };
   }
 
@@ -519,56 +542,30 @@ function getRecommendation(
 
     if (!facingBet) {
       if (preflopTier === 'Premium' || preflopTier === 'Strong')
-        return withRaise('BET', 'Strong starting hand — build the pot.');
+        return withRaise('RAISE', ctx.numLimpers > 0
+          ? 'Strong starting hand, and the others only limped. Raise to build the pot and thin the field.'
+          : 'Strong starting hand — build the pot.');
       if (preflopTier === 'Playable')
         return { action: 'CHECK', reason: 'Decent hand but not strong enough to build the pot preflop.' };
       return { action: 'CHECK', reason: 'Weak hand — see the flop cheaply if possible.' };
     }
 
-    // ── Action-context logic for 3-bet / 4-bet / 5-bet+ ─────────────────────
-    // At each level the opponent's range narrows dramatically; most hands that
-    // were profitable calling an open raise become losing calls here.
-    if (facingBet && betLevel >= 2) {
+    // ── A 3-bet or more, or one very big raise ──────────────────────────────
+    if (betLevel >= 2 && preflopTier) {
+      const advice = reraiseAdvice({
+        handKey: ctx.handKey, tier: preflopTier, raises: ctx.raises, level: betLevel, iEntered: ctx.iEntered,
+        headsUp: ctx.headsUp, effectiveBB: ctx.effectiveBB, shortShove: ctx.shortShove, potOddsPct,
+      });
+      return advice.action === 'RAISE'
+        ? withRaise('RAISE', advice.reason, advice.jam)
+        : { action: advice.action, reason: advice.reason };
+    }
 
-      // 5-bet+: opponent range ≈ top 1% (essentially KK/AA).
-      if (betLevel >= 4) {
-        if (isPair && pairRank >= 13)  // AA or KK — only hands that flip or dominate KK+
-          return withRaise('RAISE', 'AA/KK — re-raise all-in. Opponent range at 5-bet is KK+ and your hand is never a big underdog.');
-        if (isPair && pairRank === 12 && !isDeepStack)
-          return { action: 'CALL', reason: 'QQ vs 5-bet: just over 40% equity vs a KK+ range. Calling is the best option at shorter stack depths.' };
-        return { action: 'FOLD', reason: 'Facing a 5-bet: opponent range is essentially KK/AA. Only KK or AA can continue profitably — fold everything else.' };
-      }
-
-      // 4-bet: opponent range ≈ top 3% (QQ+/AK).
-      if (betLevel === 3) {
-        if (isPair && pairRank >= 13)  // AA or KK
-          return withRaise('RAISE', 'AA/KK — 5-bet all-in for full value against the 4-bet range (QQ+/AK).');
-        if (isPair && pairRank === 12)  // QQ
-          return { action: 'CALL', reason: isDeepStack
-            ? 'QQ vs 4-bet: ~50% equity justifies calling. At 100+ BBs effective, shoving risks too much on a near coin-flip.'
-            : 'QQ has ~50% equity vs the 4-bet range (QQ+/AK) — calling is correct.' };
-        if (preflopTier === 'Premium' && !isPair && hiCard === 14)  // AKs, AKo
-          return { action: 'CALL', reason: 'AK vs 4-bet: ~45% equity — calling is correct. Re-raising risks too much vs a range that dominates or flips with AK.' };
-        if (preflopTier === 'Strong' && !isDeepStack)  // JJ, TT at short stack
-          return { action: 'CALL', reason: 'JJ/TT has marginal equity vs the 4-bet range. Call only at short stack depths (<40 BBs effective).' };
-        return { action: 'FOLD', reason: 'Facing a 4-bet: opponent range is QQ+/AK. Hand equity is too low to continue profitably — fold.' };
-      }
-
-      // 3-bet: opponent range ≈ top 8% (TT+/AK/AJs+/KQs).
-      if (isPair && pairRank >= 13)  // AA or KK
-        return withRaise('RAISE', 'AA/KK — 4-bet for maximum value. You dominate or flip against the entire 3-bet range.');
-      if (isPair && pairRank === 12)  // QQ
-        return withRaise('RAISE', 'QQ — strong 4-bet candidate. Ahead of most of the 3-bet range (TT/JJ/AQ/KQ) and a flip with AK.');
-      if (preflopTier === 'Premium' && !isPair && hiCard === 14 && pairRank === 0) {
-        // Non-pair Ace-high Premiums: AK 4-bets; AQ/AJ call (dominated by AK in 3-bet range)
-        const isAK = equityPct >= 53;  // range-adjusted AK stays higher than AQ/AJ
-        return isAK
-          ? withRaise('RAISE', 'AK — 4-betting is standard. A flip or slight favourite vs the entire 3-bet range.')
-          : { action: 'CALL', reason: 'AQ/AJ — call the 3-bet. 4-betting inflates the pot into a range that includes AK, which dominates your kicker.' };
-      }
-      if (preflopTier === 'Strong')  // JJ, TT
-        return { action: 'CALL', reason: `Strong hand (JJ/TT) — call the 3-bet and re-evaluate post-flop. 4-betting risks too much vs a range that includes AA/KK/QQ/AK.` };
-      return { action: 'FOLD', reason: 'Facing a 3-bet: opponent range (TT+/AK/AJs+/KQs) has your hand dominated or at best a coin-flip. Fold and wait for a better spot.' };
+    // ── Only limps so far: raise strong hands to isolate ────────────────────
+    if (betLevel === 0 && ctx.numLimpers > 0 && (preflopTier === 'Premium' || preflopTier === 'Strong')) {
+      const who = ctx.numLimpers === 1 ? 'The limper is' : 'The limpers are';
+      return withRaise('RAISE', `${who} showing weakness, and ${ctx.handKey} is well ahead of the hands people limp. ` +
+        'Raise to isolate: play a bigger pot against fewer players, with the initiative.');
     }
 
     // ── betLevel 0-1: open raise or no raise ────────────────────────────────
@@ -636,8 +633,10 @@ export interface SpotAnalysis {
   isPreflop: boolean;
   onRiver: boolean;
   preflopStrength: PreflopStrength | null;
-  /** 0 = blinds/limps, 1 = open raise, 2 = 3-bet, 3 = 4-bet, 4 = 5-bet+ */
+  /** How strong the betting is: 0 = blinds/limps, 1 = open raise, 2 = 3-bet, 3 = 4-bet, 4 = 5-bet+ */
   betLevel: number;
+  /** "a 3-bet", "a very big raise", … */
+  facing: string;
   headsUp: boolean;
   position: Position | null;
   myHandKey: string;
@@ -684,10 +683,11 @@ export function analyzeSpot(state: GameState, me: PlayerState, myCards: Card[]):
 
   const preflopStrength = isPreflop ? getPreflopStrength(myCards) : null;
 
-  // Detect how many times the bet has been raised relative to the big blind.
-  // 0 = posted blinds/limp, 1 = open raise, 2 = 3-bet, 3 = 4-bet, 4 = 5-bet+
-  const betLevelRatio = state.currentBet / state.bigBlindAmount;
-  const betLevel = betLevelRatio <= 1.5 ? 0 : betLevelRatio < 8 ? 1 : betLevelRatio < 22 ? 2 : betLevelRatio < 55 ? 3 : 4;
+  // Raises are counted from the hand log; a very big raise counts for more
+  const { raises, iEntered } = isPreflop
+    ? readPreflopAction(state.handLog, state.bigBlindAmount, me.id)
+    : { raises: 0, iEntered: false };
+  const betLevel = isPreflop ? strengthLevel(raises, state.currentBet, state.bigBlindAmount) : 0;
 
   // ── Position and the action so far ──────────────────────────────────────
   const headsUp = state.players.length === 2;
@@ -702,13 +702,15 @@ export function analyzeSpot(state: GameState, me: PlayerState, myCards: Card[]):
   const opponentsInForFullBet = state.players.filter(p =>
     p.id !== me.id && p.status !== 'folded' && p.bet > 0 && p.bet === state.currentBet,
   ).length;
-  const facingSingleSmallRaise = state.currentBet > state.bigBlindAmount
+  const facingSingleSmallRaise = raises === 1
     && state.currentBet <= 3 * state.bigBlindAmount
     && opponentsInForFullBet === 1;
 
-  // Total chips committed + behind, expressed in big blinds
-  const effectiveStackBBs = Math.round((me.chips + me.bet) / state.bigBlindAmount);
-  const isDeepStack = effectiveStackBBs > 100;
+  const others = state.players.filter(p => p.id !== me.id && (p.status === 'active' || p.status === 'all-in'));
+  const effectiveBB = Math.min(me.chips + me.bet, Math.max(0, ...others.map(p => p.chips + p.bet))) / state.bigBlindAmount;
+  const shortShove = raises === 1 && state.currentBet <= 15 * state.bigBlindAmount
+    && others.some(p => p.status === 'all-in' && p.bet === state.currentBet);
+  const canRaise = state.canRaise && me.chips > callAmount && others.some(p => p.status === 'active' && p.chips > 0);
 
   // Equity adjusted for the tighter opponent range implied by the current bet level.
   // At betLevel 0-1 this equals the raw heads-up equity from the lookup table.
@@ -843,11 +845,11 @@ export function analyzeSpot(state: GameState, me: PlayerState, myCards: Card[]):
     preflopStrength?.tier ?? null, preflopStrength?.impliedOddsProfile ?? null, cardsToRiver,
     currentPot, me.bet, state.bigBlindAmount, state.minRaise, me.chips, state.currentBet,
     numOpponents, isMadeHand,
-    betLevel, isDeepStack,
-    preflopStrength?.isPair ?? false,
-    preflopStrength?.pairRank ?? 0,
-    preflopStrength?.hiCard ?? 0,
-    { position, headsUp, handKey: myHandKey, numLimpers, facingSingleSmallRaise },
+    betLevel,
+    {
+      position, headsUp, handKey: myHandKey, numLimpers, facingSingleSmallRaise,
+      raises, iEntered, effectiveBB, shortShove, canRaise,
+    },
   );
 
   // Which reference chart applies right now, if any
@@ -864,7 +866,7 @@ export function analyzeSpot(state: GameState, me: PlayerState, myCards: Card[]):
 
   return {
     callAmount, currentPot, potAfterCall, potOddsPct, impliedChips, cardsToRiver, isPreflop,
-    onRiver, preflopStrength, betLevel, headsUp, position, myHandKey, numLimpers,
+    onRiver, preflopStrength, betLevel, facing: raiseName(raises, betLevel), headsUp, position, myHandKey, numLimpers,
     facingSingleSmallRaise, rangeEquityPct, postflopInfo, numOpponents, equityMultiplier,
     equityRuleLabel, outs, cleanOuts, isMadeHand, baseEquityPct, adjustedEquityPct, handName,
     recommendation, chartCheck, inChart,

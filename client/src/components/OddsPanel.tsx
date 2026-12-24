@@ -57,7 +57,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
 }) {
   const {
     callAmount, potAfterCall, potOddsPct, impliedChips, cardsToRiver, isPreflop, onRiver,
-    preflopStrength, betLevel, headsUp, position, myHandKey, rangeEquityPct, postflopInfo,
+    preflopStrength, betLevel, facing, headsUp, position, myHandKey, rangeEquityPct, postflopInfo,
     numOpponents, equityMultiplier, equityRuleLabel, outs, cleanOuts, isMadeHand, baseEquityPct,
     adjustedEquityPct, handName, recommendation, chartCheck, inChart,
   } = analyzeSpot(state, me, myCards);
@@ -131,7 +131,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
             <div className="odds-row">
               <span className="odds-label">Action</span>
               <span className="odds-value" style={{ color: '#fbbf24' }}>
-                Facing a {betLevel >= 4 ? '5-bet+' : betLevel === 3 ? '4-bet' : '3-bet'}
+                Facing {facing}
               </span>
             </div>
           )}

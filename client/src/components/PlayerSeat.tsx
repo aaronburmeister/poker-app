@@ -97,9 +97,6 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, limp, he
         isOut ? 'player-seat--out' : '',
       ].filter(Boolean).join(' ')}
     >
-      {/* Your badge sits beside your name: the corner of your cards is where neighbours crowd in */}
-      {!isSelf && badge}
-
       <div className="player-cards">
         {player.cards.length === 0 ? (
           <>
@@ -111,6 +108,9 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, limp, he
             <CardComponent key={i} card={c} faceDown={c === null} small glow={glowFor?.(c)} />
           ))
         )}
+        {/* Bottom outer corner: the one part of a hand with no rank or suit you need to read.
+            Yours sits beside your name instead, as neighbours crowd in on your cards. */}
+        {!isSelf && badge}
       </div>
 
       <div className="player-info">

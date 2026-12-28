@@ -441,7 +441,11 @@ body {
 
 .player-cards {
   display: flex;
+  justify-content: center;
   gap: 3px;
+  /* As wide as the seat, so the badge can hang off its outer edge */
+  align-self: stretch;
+  position: relative;
 }
 
 .player-info {
@@ -453,11 +457,11 @@ body {
   min-width: 90px;
 }
 /* Your own badge: just left of your name box */
-.player-info > .position-badge { top: 50%; right: auto; left: -6px; transform: translate(-100%, -50%); }
+.player-info > .position-badge { top: 50%; bottom: auto; right: auto; left: -6px; transform: translate(-100%, -50%); }
 /* Your bet on a phone: just right of your name box, opposite your badge */
 .player-info > .player-bet--side { top: 50%; left: auto; right: -6px; transform: translate(100%, -50%); }
 /* Seats on the left of the table: the badge goes on the outer (left) corner, away from the board */
-.seat-wrapper--left .player-seat > .position-badge { right: auto; left: -10px; }
+.seat-wrapper--left .player-cards > .position-badge { right: auto; left: -10px; }
 
 .player-name {
   font-size: 0.78rem;
@@ -499,10 +503,11 @@ body {
   white-space: nowrap;
 }
 
-/* Seat position: BTN looks like a dealer button, blinds are gold, other seats muted */
+/* Seat position: BTN looks like a dealer button, blinds are gold, other seats muted.
+   At the bottom of the cards: their top corners hold the rank and suit. */
 .position-badge {
   position: absolute;
-  top: -10px;
+  bottom: -2px;
   right: -10px;
   min-width: 22px;
   height: 22px;
@@ -1641,6 +1646,8 @@ body {
 /* Opponents' shown cards (showdown, revealed hands) */
 .table-container--compact .felt-table .player-cards .card { --w: calc(var(--card-w) * 0.78); }
 .table-container--compact .player-cards .card + .card { margin-left: calc(var(--w) * -0.22); }
+/* A lit card sits on top, so don't let it cover the rank of an unlit one beside it */
+.table-container--compact .player-seat:not(.player-seat--self) .card--win + .card:not(.card--win) { margin-left: 3px; }
 /* Opponents' face-down cards shrink to markers */
 .table-container--compact .felt-table .player-seat:not(.player-seat--self) .card-back { width: 18px; height: 26px; border-radius: 3px; }
 .table-container--compact .player-seat:not(.player-seat--self) .card-back + .card-back { margin-left: -6px; }
@@ -1657,11 +1664,12 @@ body {
 .table-container--compact .player-action-label { font-size: 0.6rem; white-space: nowrap; }
 .table-container--compact .player-hud { font-size: 0.58rem; padding: 0 4px; }
 .table-container--compact .position-badge {
-  min-width: 20px; height: 20px; padding: 0 4px; font-size: 0.55rem; top: -8px; right: -10px;
+  min-width: 20px; height: 20px; padding: 0 4px; font-size: 0.55rem;
 }
 .table-container--compact .player-info > .position-badge { top: 50%; right: auto; left: -5px; }
-.table-container--compact .seat-wrapper--left .player-seat > .position-badge { right: auto; left: -10px; }
 .table-container--compact .player-bet { font-size: 0.68rem; padding: 1px 6px; z-index: 5; }
+/* Once hands are shown, cards matter more than the last bets */
+.table-container--compact .felt-table--showdown > .player-bet { z-index: 2; }
 
 /* Board centre: the cards stay centred and the pot and winner lines grow downward, so a
    showdown doesn't push the board into the upper seats. Above the seats, so the winner

@@ -25,16 +25,19 @@ export interface BoardBox {
   hy: number;
 }
 
-/** wide: the desktop and landscape oval. tall: a phone held upright. */
-export type TableShape = 'wide' | 'tall';
+/** wide: the desktop oval. landscape: a phone on its side. tall: a phone held upright. */
+export type TableShape = 'wide' | 'landscape' | 'tall';
 
 const RADII: Record<TableShape, { rx: number; ry: number }> = {
   wide: { rx: 42, ry: 38 },
+  landscape: { rx: 42, ry: 38 },
   tall: { rx: 38, ry: 41 },
 };
 
 /** The felt's width ÷ height, when it hasn't been measured */
-export const DEFAULT_ASPECT: Record<TableShape, number> = { wide: 5 / 2.8, tall: 0.75 };
+export const DEFAULT_ASPECT: Record<TableShape, number> = {
+  wide: 5 / 2.8, landscape: 5 / 2.8, tall: 0.75,
+};
 
 /**
  * No seat sits within this many percent of the table's middle, top to bottom, so seats stay
@@ -45,8 +48,25 @@ function boardBand(shape: TableShape, playerCount: number): number {
   return shape === 'tall' && playerCount <= 6 ? 18 : 0;
 }
 
-/** How far a bet sits from its seat toward the centre, unless told otherwise */
-export const BET_PULL = 0.42;
+/**
+ * How far a bet sits from its seat toward the centre (0–1). A landscape phone's felt is
+ * short, so bets sit further from their seats.
+ */
+const BET_PULL: Record<TableShape, number> = { wide: 0.42, landscape: 0.5, tall: 0.42 };
+
+/** The widest a landscape table may stretch, so two or three players don't leave the screen */
+const MAX_STRETCH_RX = 54;
+
+/**
+ * A landscape phone is too short to seat players above and below the board's ends, so its
+ * seats spread out until the outermost one reaches the oval's edge. With six players the
+ * even spacing leaves nobody there, and the board would cover the side players' cards.
+ */
+function stretchedRx(shape: TableShape, rx: number, angles: number[]): number {
+  if (shape !== 'landscape') return rx;
+  const reach = Math.max(...angles.map(a => Math.abs(Math.cos(a))));
+  return Math.min(MAX_STRETCH_RX, rx / Math.max(reach, 0.01));
+}
 
 const SAMPLES = 720;
 
@@ -92,7 +112,6 @@ function clearOfBoard(bet: Point, seat: Point, board: BoardBox | undefined): Poi
 /**
  * @param aspect the felt's width ÷ height, so seats are spaced evenly on screen
  * @param board where the board sits, so bets stay off it (measured; omit if unknown)
- * @param betPull how far each bet sits from its seat toward the centre (0–1)
  */
 export function seatSpots(
   playerCount: number,
@@ -100,13 +119,14 @@ export function seatSpots(
   shape: TableShape = 'wide',
   aspect: number = DEFAULT_ASPECT[shape],
   board?: BoardBox,
-  betPull: number = BET_PULL,
 ): SeatSpot[] {
-  const { rx, ry } = RADII[shape];
+  const { rx: baseRx, ry } = RADII[shape];
+  const betPull = BET_PULL[shape];
   const offset = myIndex >= 0 ? myIndex : 0;
   const cx = 50, cy = 50;
   // Measure the rim in on-screen proportions: x percent are `aspect` times wider than y percent
-  const angles = evenAngles(playerCount, rx * aspect, ry, boardBand(shape, playerCount));
+  const angles = evenAngles(playerCount, baseRx * aspect, ry, boardBand(shape, playerCount));
+  const rx = stretchedRx(shape, baseRx, angles);
 
   return Array.from({ length: playerCount }, (_, i) => {
     const angle = angles[(i - offset + playerCount) % playerCount];

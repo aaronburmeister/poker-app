@@ -11,12 +11,14 @@ export interface PositionAdviceInput {
   betLevel: number;
   /** Players who called the big blind without raising */
   numLimpers: number;
-  /** Facing one raise of at most 3 BB, with no callers yet */
+  /** Facing one raise of at most 3 BB from late position, with no callers yet */
   facingSingleSmallRaise: boolean;
   /** Premium hands are left to the general advice (they should re-raise, not just call) */
   isPremium: boolean;
   /** Equity needed to call, in percent */
   potOddsPct: number;
+  /** You act last after the flop: the big blind against a small blind raise */
+  actsLast?: boolean;
 }
 
 export interface PositionAdvice {
@@ -55,7 +57,7 @@ export function preflopPositionAdvice(input: PositionAdviceInput): PositionAdvic
       ? 'From the small blind, play raise-or-fold: limping invites the big blind to raise you, and you will be out of position.'
       : EARLY.includes(position)
         ? 'Many players still act behind you, so someone is likely to hold a better hand.'
-        : 'Opening it would lose money over time.';
+        : 'It makes too few good hands to be worth opening.';
     return {
       action: 'FOLD',
       chart: 'open',
@@ -70,13 +72,15 @@ export function preflopPositionAdvice(input: PositionAdviceInput): PositionAdvic
         action: 'CALL',
         chart: 'defend',
         reason: `You already have a big blind in, so you only need about ${Math.round(input.potOddsPct)}% equity to call. ` +
-          `${handKey} is in the big blind defending range. Defend, and use check-raises after the flop.`,
+          `${handKey} is in the big blind defending range. Defend` +
+          (input.actsLast ? ': you act last after the flop, which helps you.' : ', and use check-raises after the flop.'),
       };
     }
     return {
       action: 'FOLD',
       chart: 'defend',
-      reason: `${handKey} is outside the big blind defending range. Even at this discount, it does too poorly out of position after the flop.`,
+      reason: `${handKey} is outside the big blind defending range. Even at this discount, it does too poorly ${
+        input.actsLast ? 'after the flop' : 'out of position after the flop'}.`,
     };
   }
 

@@ -1,6 +1,6 @@
 import type { Card, Combo, GameState, HandLogEntry, PlayerState, PostflopAction } from '@poker/shared';
 import { cardId, combosOfRange, expandRange, narrowByActions, readHand, seatWidth, topRange } from '@poker/shared';
-import { strengthLevel } from './preflopAction';
+import { isFullRaise, strengthLevel } from './preflopAction';
 
 /**
  * Which hands each opponent is likely to hold, worked out from what they've done this
@@ -39,6 +39,7 @@ function preflopRanges(state: GameState): Map<string, Set<string>> {
   const seat = new Map(state.players.map(p => [p.id, p.position]));
   const ranges = new Map<string, Set<string>>();
   let level = bb;
+  let lastRaiseSize = bb;
   let raises = 0;
 
   for (const e of state.handLog) {
@@ -46,8 +47,15 @@ function preflopRanges(state: GameState): Map<string, Set<string>> {
     const amount = e.amount ?? 0;
     const allIn = e.actionText === 'goes all-in for';
     if ((allIn || e.actionText === 'raises to' || e.actionText === 'bets') && amount > level) {
-      raises++;
+      const size = amount - level;
       level = amount;
+      if (!isFullRaise(raises, size, lastRaiseSize)) {
+        // A short stack going in for a bit more than the raise: about as wide as a call
+        ranges.set(e.playerId, topRange(headsUp ? 0.4 : 0.25));
+        continue;
+      }
+      lastRaiseSize = Math.max(lastRaiseSize, size);
+      raises++;
       ranges.set(e.playerId, raiserRange(raises, amount, allIn, seatWidth(seat.get(e.playerId), headsUp), headsUp, bb));
     } else if (allIn || e.actionText === 'calls') {
       const position = seat.get(e.playerId);
@@ -81,17 +89,27 @@ function storyOf(log: HandLogEntry[], id: string): string {
   let street = '';
   let level = 0;
   let raises = 0;
+  let lastRaiseSize = 0;
   for (const e of log) {
-    if (e.street !== street) { street = e.street; level = 0; raises = 0; }
+    if (e.street !== street) { street = e.street; level = 0; raises = 0; lastRaiseSize = 0; }
     if (!e.playerId) continue;
     const amount = e.amount ?? 0;
-    if (e.actionText.startsWith('posts')) { level = Math.max(level, amount); continue; }
+    if (e.actionText.startsWith('posts')) { level = lastRaiseSize = Math.max(level, amount); continue; }
     const call = e.actionText === 'calls' || (e.actionText === 'goes all-in for' && amount <= level);
     const raise = !call && ['bets', 'raises to', 'goes all-in for'].includes(e.actionText);
     if (!call && !raise) continue;
-    if (raise) { level = amount; raises++; }
+    let short = false;
+    if (raise) {
+      const size = amount - level;
+      short = !isFullRaise(raises, size, lastRaiseSize);
+      if (!short) raises++;
+      lastRaiseSize = Math.max(lastRaiseSize, size);
+      level = amount;
+    }
     if (e.playerId !== id) continue;
-    if (street === 'preflop') {
+    if (short) {
+      parts.push(street === 'preflop' ? 'went all-in for a little more than the raise' : `went all-in on the ${street}`);
+    } else if (street === 'preflop') {
       parts.push(call ? (raises === 0 ? 'limped' : raises === 1 ? 'called a raise' : 'called a re-raise')
         : raises === 1 ? 'raised' : raises === 2 ? '3-bet' : raises === 3 ? '4-bet' : '5-bet');
     } else {

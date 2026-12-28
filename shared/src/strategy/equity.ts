@@ -59,6 +59,12 @@ export function estimateEquity(
   return estimateEquityVsCombos(myCards, board, opponentRanges.map(combosOfRange), iterations);
 }
 
+/** One layer of the pot, and which opponents (by index) can win it */
+export interface PotLayer {
+  amount: number;
+  rivals: number[];
+}
+
 /** As estimateEquity, with each opponent's range given as exact combos */
 export function estimateEquityVsCombos(
   myCards: Card[],
@@ -67,6 +73,29 @@ export function estimateEquityVsCombos(
   iterations = 400,
   random: () => number = Math.random,
 ): number {
+  return simulateShare(myCards, board, opponentCombos, iterations, random).share;
+}
+
+export interface SimulatedShare {
+  /** Our average share of the pot, 0–1. With layers, each counts by its size */
+  share: number;
+  /** How often we split at least part of it, 0–1 */
+  split: number;
+}
+
+/**
+ * The simulation behind estimateEquityVsCombos. Give `layers` when there are side pots:
+ * someone all-in for less can beat us for the main pot while we still win the side pot.
+ */
+export function simulateShare(
+  myCards: Card[],
+  board: Card[],
+  opponentCombos: Combo[][],
+  iterations: number,
+  random: () => number,
+  layers: PotLayer[] = [{ amount: 1, rivals: opponentCombos.map((_, i) => i) }],
+): SimulatedShare {
+  const total = layers.reduce((s, l) => s + l.amount, 0);
   const known = new Set([...myCards, ...board].map(cardId));
   const live = FULL_DECK.filter(c => !known.has(cardId(c)));
   const rangeCombos = opponentCombos.map(combos =>
@@ -74,6 +103,7 @@ export function estimateEquityVsCombos(
   );
 
   let share = 0;
+  let splits = 0;
   let runs = 0;
   for (let it = 0; it < iterations; it++) {
     const used = new Set<string>();
@@ -107,17 +137,38 @@ export function estimateEquityVsCombos(
     }
 
     const mine = scoreHand([...myCards, ...runout]);
-    let best = 1; // how many hands tie for best, counting ours
-    let lost = false;
-    for (const opp of opponents) {
-      const theirs = scoreHand([...opp, ...runout]);
-      if (theirs > mine) { lost = true; break; }
-      if (theirs === mine) best++;
+    const theirs = opponents.map(opp => scoreHand([...opp, ...runout]));
+    let split = false;
+    for (const layer of layers) {
+      let best = 1; // how many hands tie for best, counting ours
+      let lost = false;
+      for (const i of layer.rivals) {
+        if (theirs[i] > mine) { lost = true; break; }
+        if (theirs[i] === mine) best++;
+      }
+      if (lost) continue;
+      share += layer.amount / total / best;
+      if (best > 1) split = true;
     }
-    if (!lost) share += 1 / best;
+    if (split) splits++;
     runs++;
   }
-  return runs > 0 ? share / runs : 0;
+  return runs > 0 ? { share: share / runs, split: splits / runs } : { share: 0, split: 0 };
+}
+
+/** One opponent on the river: few enough hands to check them all, so the answer is exact */
+export function riverShare(myCards: Card[], board: Card[], combos: Combo[]): SimulatedShare {
+  const known = new Set([...myCards, ...board].map(cardId));
+  const mine = scoreHand([...myCards, ...board]);
+  let n = 0, won = 0, tied = 0;
+  for (const c of combos) {
+    if (known.has(cardId(c[0])) || known.has(cardId(c[1]))) continue;
+    const theirs = scoreHand([...c, ...board]);
+    n++;
+    if (mine > theirs) won++;
+    else if (mine === theirs) tied++;
+  }
+  return n > 0 ? { share: (won + tied / 2) / n, split: tied / n } : { share: 0, split: 0 };
 }
 
 const preflopCache = new Map<string, number>();

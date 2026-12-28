@@ -41,6 +41,25 @@ export function postflopPosition(state: GameState, me: PlayerState): PostflopPos
     text: `${after} player${after === 1 ? '' : 's'} still in the hand act${after === 1 ? 's' : ''} after you on each street.` };
 }
 
+/**
+ * Before the flop, once someone else has put chips in: the opening advice for your seat
+ * no longer applies, so say that, and who will act first after the flop.
+ */
+export function preflopNote(state: GameState, me: PlayerState, raiserId: string | null, limpers: number): string | null {
+  const raiser = state.players.find(p => p.id === raiserId);
+  if (!raiser || raiser.id === me.id) {
+    return limpers === 0 || me.isBigBlind ? null
+      : `${limpers === 1 ? 'Someone has' : 'Others have'} limped, so the opening chart for your seat doesn't apply.`;
+  }
+  const already = `${raiser.name} has raised, so the opening chart for your seat doesn't apply.`;
+  if (raiser.status !== 'active') return already;
+  const n = state.players.length;
+  const dealer = state.players.findIndex(p => p.isDealer);
+  const turn = (p: PlayerState) => (state.players.findIndex(x => x.id === p.id) - dealer - 1 + n) % n;
+  return `${already} After the flop you act ${turn(me) > turn(raiser)
+    ? 'after them, which helps you.' : 'before them, so be more careful.'}`;
+}
+
 // ── Naming your hand ─────────────────────────────────────────────────────────
 
 const RANK_WORD: Record<number, string> = { 14: 'Ace', 13: 'King', 12: 'Queen', 11: 'Jack' };
@@ -132,7 +151,7 @@ export function boardTexture(board: Card[]): BoardTexture | null {
   for (let low = 1; low <= 10; low++) {
     run = Math.max(run, [0, 1, 2, 3, 4].filter(i => ranks.has(low + i)).length);
   }
-  // Two cards within two ranks of each other, 5 or higher, leave open-ended draws
+  // Two cards within two ranks of each other, the top one 6 or higher, leave open-ended draws
   for (const r of ranks) if (r >= 6 && r <= 13 && (ranks.has(r - 1) || ranks.has(r - 2))) close = true;
 
   const flushPart = suited >= 3 ? 2 : suited === 2 && !river ? 1 : 0;

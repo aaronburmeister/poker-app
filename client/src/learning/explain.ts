@@ -1,7 +1,6 @@
 import type { GuideId } from './positionGuide';
 import { GUIDE_BY_ID, guideFor } from './positionGuide';
 import type { SpotAnalysis } from './advisor';
-import { HandRank } from '@poker/shared';
 import { sprBand } from './spotContext';
 
 /** The built-in answer to "Why?": the ideas behind the advice, with this hand's numbers */
@@ -58,6 +57,12 @@ export const CONCEPTS: Record<ConceptId, { title: string; meaning: string }> = {
 const fmt = (n: number) => Math.round(n).toLocaleString();
 const pct = (n: number) => `${Math.round(n)}%`;
 
+/** What the equity number means here: a win chance, unless pots are split or layered */
+const share = (a: Pick<SpotAnalysis, 'equityPct' | 'splitPct' | 'hasSidePots'>) =>
+  a.hasSidePots ? `Your share averages about ${pct(a.equityPct)} across the main pot and side pots`
+    : a.splitPct >= 10 ? `Your share averages about ${pct(a.equityPct)}, counting split pots`
+    : `You win about ${pct(a.equityPct)} of the time`;
+
 export function explainSpot(a: Omit<SpotAnalysis, 'recommendation'>, action: string): WhyPoint[] {
   const points: WhyPoint[] = [];
   const add = (concept: ConceptId, text: string, guide?: GuideId) => points.push({ concept, text, guide });
@@ -68,7 +73,7 @@ export function explainSpot(a: Omit<SpotAnalysis, 'recommendation'>, action: str
     const id = guideFor(a.position, a.headsUp);
     const chart = a.chartCheck
       ? ` ${a.myHandKey} is ${a.inChart ? '' : 'not '}in the chart for this spot.` : '';
-    add('position', GUIDE_BY_ID[id].summary + chart, id);
+    add('position', (a.preflopNote ?? GUIDE_BY_ID[id].summary) + chart, id);
   }
 
   if (a.postflopPosition) add('position', `${a.postflopPosition.label}. ${a.postflopPosition.text}`);
@@ -88,19 +93,20 @@ export function explainSpot(a: Omit<SpotAnalysis, 'recommendation'>, action: str
       `If all the hands were played to the end, you'd win about ${pct(a.equityPct)}.`);
   } else if (facingBet && priceMatters) {
     add('potOdds', `You pay ${fmt(a.callAmount)} for a pot of ${fmt(a.potAfterCall)} after your call: ` +
-      `${fmt(a.callAmount)} ÷ ${fmt(a.potAfterCall)} = ${pct(a.potOddsPct)}. You win about ${pct(a.equityPct)} of the time, ` +
+      `${fmt(a.callAmount)} ÷ ${fmt(a.potAfterCall)} = ${pct(a.potOddsPct)}. ${share(a)}, ` +
       (Math.abs(a.equityPct - a.potOddsPct) < 2 ? 'so it is close.'
         : a.equityPct > a.potOddsPct ? 'which is more than you need.' : 'which is less than you need.'));
   } else if (!facingBet) {
     const fair = 100 / (a.numOpponents + 1);
-    add('equity', `You win about ${pct(a.equityPct)} of the time. An even share against ${a.numOpponents} ` +
+    add('equity', `${share(a)}. An even share against ${a.numOpponents} ` +
       `opponent${a.numOpponents === 1 ? '' : 's'} would be ${pct(fair)}.`);
   }
 
   if (!a.isPreflop && (aggressive || action === 'CHECK') && a.canRaise) {
     add('value', aggressive
       ? `Against only the hands that would call, you still win about ${pct(a.calledEquityPct)}.`
-      : `Against only the hands that would call a bet, you win about ${pct(a.calledEquityPct)}, so betting would mostly get called by better hands.`);
+      : `Against only the hands that would call a bet, you win about ${pct(a.calledEquityPct)}, ${a.calledEquityPct >= a.calledFairPct
+        ? 'so a bet would gain little.' : 'so betting would mostly get called by better hands.'}`);
   }
 
   if (a.implied && a.implied.needMore > 0) {
@@ -115,10 +121,10 @@ export function explainSpot(a: Omit<SpotAnalysis, 'recommendation'>, action: str
 
   if (a.spr !== null && a.canRaise) {
     const band = sprBand(a.spr);
-    const twoPairUp = (a.postflopInfo?.currentRank ?? 0) >= HandRank.TWO_PAIR && a.postflopInfo?.holeContributes;
-    const deep = twoPairUp ? 'start building the pot now, because it takes several bets to get the stacks in.'
+    const deep = a.postflopInfo?.isPlayingBoard ? 'but everyone shares this hand, so there is no reason to build the pot.'
+      : !a.onePair ? 'start building the pot now, because it takes several bets to get the stacks in.'
       : a.strongDraw ? 'there is plenty left to win if your draw comes in.'
-      : 'with one pair or less, keep the pot small.';
+      : 'with one pair or less, avoid building a huge pot.';
     add('spr', `The effective stack is ${a.spr < 10 ? a.spr.toFixed(1) : Math.round(a.spr)}× the pot. ` + (band === 'low'
       ? 'That is low: with top pair or better, you can usually play for all of it.'
       : band === 'medium' ? 'That is medium: play strong hands fast, but think twice about going all-in with one pair.'

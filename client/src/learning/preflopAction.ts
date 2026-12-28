@@ -6,6 +6,13 @@ export interface PreflopAction {
   raises: number;
   /** You have already called or raised this hand (posting a blind doesn't count) */
   iEntered: boolean;
+  /** Who made the latest full raise */
+  raiserId: string | null;
+}
+
+/** An all-in that raises by less than a full raise: the betting level goes up, but it's no re-raise */
+export function isFullRaise(raises: number, size: number, lastRaiseSize: number): boolean {
+  return raises === 0 || size >= lastRaiseSize;
 }
 
 /**
@@ -18,6 +25,7 @@ export function readPreflopAction(log: HandLogEntry[], bigBlind: number, myId: s
   let lastRaiseSize = bigBlind;
   let raises = 0;
   let iEntered = false;
+  let raiserId: string | null = null;
   for (const e of log) {
     if (e.street !== 'preflop' || !e.playerId) continue;
     const voluntary = ['calls', 'bets', 'raises to', 'goes all-in for'].includes(e.actionText);
@@ -27,11 +35,11 @@ export function readPreflopAction(log: HandLogEntry[], bigBlind: number, myId: s
     const amount = e.amount ?? 0;
     if (amount <= level) continue; // an all-in call
     const size = amount - level;
-    if (raises === 0 || size >= lastRaiseSize) raises++;
+    if (isFullRaise(raises, size, lastRaiseSize)) { raises++; raiserId = e.playerId; }
     lastRaiseSize = Math.max(lastRaiseSize, size);
     level = amount;
   }
-  return { raises, iEntered };
+  return { raises, iEntered, raiserId };
 }
 
 /**
@@ -66,6 +74,8 @@ export interface ReraiseInput {
   equityPct: number;
   /** Equity needed to call, in percent */
   potOddsPct: number;
+  /** How many hands the raiser could hold, in percent */
+  raiserPct: number | null;
 }
 
 export interface ReraiseAdvice {
@@ -76,9 +86,9 @@ export interface ReraiseAdvice {
 }
 
 /** The hands to expect, matching the ranges the equity uses (see opponentRanges.ts) */
-function rangeText(raises: number, level: number, headsUp: boolean): string {
+function rangeText(raises: number, level: number, headsUp: boolean, raiserPct: number | null): string {
   // One huge open isn't as strong as a real 4-bet, and heads-up everyone re-raises wider
-  if (raises === 1) return 'only strong hands';
+  if (raises === 1) return raiserPct === null ? 'strong hands' : `about the best ${Math.max(1, Math.round(raiserPct))}% of hands`;
   if (headsUp) return 'strong hands, though wider than at a full table';
   if (raises >= 3) return 'QQ+ and AK';
   return level >= 4 ? 'TT+, AQs and AK' : '99+, AQ+, AJs and KQs';
@@ -95,14 +105,20 @@ export function reraiseAdvice(i: ReraiseInput): ReraiseAdvice {
   const have = Math.round(i.equityPct);
   const aces = h === 'AA' || h === 'KK';
   const ak = h === 'AKs' || h === 'AKo';
-  const range = rangeText(i.raises, level, i.headsUp);
+  const range = rangeText(i.raises, level, i.headsUp, i.raiserPct);
+
+  // So cheap that almost anything with a real chance can call
+  const bargain: ReraiseAdvice | null = i.equityPct * 0.6 >= i.potOddsPct
+    ? { action: 'CALL', reason: `Against ${facing}, expect ${range}, so ${h} is behind. But the price is very good: it wins about ${have}% of the time and you only need ${need}%. Call, and give up if you miss the flop.` }
+    : null;
 
   if (level >= 3) {
-    if (aces) return { action: 'RAISE', jam: true, reason: `${h} — get all the money in. Against ${facing}, expect ${range}, and you're still well ahead.` };
+    if (aces) return { action: 'RAISE', jam: true, reason: `${h} — get all the money in. Against ${facing}, expect ${range}, and ${h} still wins about ${have}% of the time.` };
     // This much of the stack is at stake, so the price decides (with a margin for the betting to come)
     if (i.tier === 'Premium' && i.equityPct >= i.potOddsPct / 0.9) {
       return { action: 'CALL', reason: `Against ${facing}, expect ${range}. ${h} wins about ${have}% of the time against those, and you need ${need}%. Re-raising would mostly fold out the hands you beat.` };
     }
+    if (bargain) return bargain;
     return { action: 'FOLD', reason: i.equityPct >= i.potOddsPct
       ? `Facing ${facing}, expect ${range}. ${h} has the price on paper (${have}% against ${need}%), but it's hard to play after the flop with more betting to come.`
       : `Facing ${facing}, expect ${range}. ${h} wins only about ${have}% of the time against those, and you need ${need}%.` };
@@ -110,23 +126,28 @@ export function reraiseAdvice(i: ReraiseInput): ReraiseAdvice {
 
   // Level 2: a 3-bet
   if (aces || h === 'QQ' || ak) {
-    return { action: 'RAISE', reason: `${h} — re-raise for value. Against ${facing}, expect ${range}, and you do well against those.` };
+    return { action: 'RAISE', reason: `${h} — re-raise for value. Against ${facing}, expect ${range}, and ${h} wins about ${have}% of the time against those.` };
   }
   // Someone raised and someone else re-raised before you put money in
   if (i.raises >= 2 && !i.iEntered && !i.headsUp) {
     if (COLD_CALL_3BET.has(h)) {
       return { action: 'CALL', reason: `Two players have shown strength, but ${h} is good enough to see a flop. Re-raising would mostly get called by better hands.` };
     }
+    if (bargain) return bargain;
     return { action: 'FOLD', reason: `A raise and a re-raise before you: two players are showing strength and you have nothing invested. Fold ${h}.` };
   }
-  if (CALL_3BET.has(h)) {
+  // Even a good hand needs to win often enough for the price, with a margin for later streets
+  const worthIt = i.equityPct >= i.potOddsPct / 0.9;
+  if (CALL_3BET.has(h) && worthIt) {
     return { action: 'CALL', reason: `${h} is strong enough to call ${facing}, but re-raising would mostly get called by better hands. See the flop and reassess.` };
   }
-  if (i.headsUp && (i.tier === 'Strong' || i.tier === 'Playable')) {
-    return { action: 'CALL', reason: `Heads-up, players re-raise with many more hands, so ${h} is worth a call.` };
+  if (i.headsUp && worthIt && i.tier !== 'Weak') {
+    return { action: 'CALL', reason: `Heads-up, players ${i.raises > 1 ? 're-raise' : 'raise'} with many more hands, so ${h} is worth a call: it wins about ${have}% of the time and you need ${need}%.` };
   }
-  if (i.potOddsPct <= 22 && (i.tier === 'Strong' || i.tier === 'Playable' || h.length === 2)) {
-    return { action: 'CALL', reason: `The re-raise is small: you only need ${need}% to call, a good price to see a flop with ${h}.` };
+  if (i.potOddsPct <= 22 && worthIt && (i.tier === 'Strong' || i.tier === 'Playable' || h.length === 2)) {
+    return { action: 'CALL', reason: `The price is good: you only need ${need}%, and ${h} wins about ${have}% of the time. See a flop.` };
   }
-  return { action: 'FOLD', reason: `Facing ${facing}, expect ${range}. ${h} is behind most of those, and often dominated. Fold and wait for a better spot.` };
+  if (bargain) return bargain;
+  return { action: 'FOLD', reason: `Facing ${facing}, expect ${range}. ${h} wins about ${have}% of the time and you need ${need}%${
+    i.equityPct >= i.potOddsPct ? ', which is too thin with more betting to come' : ''}. Fold and wait for a better spot.` };
 }

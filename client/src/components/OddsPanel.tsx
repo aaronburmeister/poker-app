@@ -65,7 +65,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
   const {
     callAmount, potAfterCall, outOfReach, potOddsPct, implied, spr, texture, onRiver,
     preflopStrength, betLevel, facing, headsUp, position, postflopPosition, myHandKey, canRaise, opponents, toAct, postflopInfo,
-    equityMultiplier, outs, cleanOuts, isMadeHand, equityPct, recommendation, chartCheck, inChart,
+    equityMultiplier, hitPct, splitPct, hasSidePots, preflopNote, outs, cleanOuts, isMadeHand, equityPct, recommendation, chartCheck, inChart,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   } = useMemo(() => analyzeSpot(state, me, myCards), [state]);
   const community = state.communityCards;
@@ -103,7 +103,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
             <span className="odds-small">
               {postflopPosition && <strong>{postflopPosition.label}. </strong>}
               <span className="odds-muted">
-                {!postflopInfo ? guide.summary : postflopPosition?.text ?? 'No more betting: everyone else is all-in.'}
+                {!postflopInfo ? preflopNote ?? guide.summary : postflopPosition?.text ?? 'No more betting: everyone else is all-in.'}
               </span>
             </span>
           </div>
@@ -192,7 +192,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
                   <span className="odds-label" />
                   <span className="odds-muted odds-small">
                     Quick maths: {cleanOuts} clean × {equityMultiplier} ≈ {cleanOuts * equityMultiplier}% to hit{' '}
-                    {equityMultiplier === 4 ? 'by the river' : 'on the next card'}
+                    {equityMultiplier === 4 ? 'by the river' : 'on the next card'} (exactly {pct(hitPct)})
                   </span>
                 </div>
               )}
@@ -213,6 +213,16 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
             </span>
           </span>
         </div>
+        {(hasSidePots || splitPct >= 10) && (
+          <div className="odds-row">
+            <span className="odds-label" />
+            <span className="odds-muted odds-small">
+              {hasSidePots
+                ? 'Someone is all-in for less, so this is your average share of the main pot and side pots'
+                : `Includes your share of split pots, which happen about ${pct(splitPct)} of the time`}
+            </span>
+          </div>
+        )}
         <div className="odds-row">
           <span className="odds-label">Likely hands</span>
           <span className="odds-small odds-likely">
@@ -236,7 +246,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
           <div className="odds-row">
             <span className="odds-label">Pot odds</span>
             <span className="odds-value">
-              Call {fmtChips(callAmount)} into {fmtChips(potAfterCall)} → need {pct(potOddsPct)}
+              Call {fmtChips(callAmount)} for a pot of {fmtChips(potAfterCall)} → need {pct(potOddsPct)}
             </span>
           </div>
           {outOfReach > 0 && (

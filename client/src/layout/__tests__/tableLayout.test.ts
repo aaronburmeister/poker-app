@@ -88,9 +88,24 @@ describe('seatSpots', () => {
     kept.forEach((s, i) => expect(s.seat).toEqual(plain[i].seat));
   });
 
-  it('can pull bets further toward the pot', () => {
+  it.each([4, 5, 6, 7, 8, 9])('spreads seats to the edge of a landscape phone (%i players)', n => {
+    const xs = seatSpots(n, 0, 'landscape', 1.33).map(s => s.seat.x);
+    expect(Math.min(...xs)).toBeCloseTo(8, 0);
+    expect(Math.max(...xs)).toBeCloseTo(92, 0);
+  });
+
+  it('never seats anyone off the side of a landscape phone', () => {
+    for (let n = 2; n <= 9; n++) {
+      for (const { seat } of seatSpots(n, 0, 'landscape', 1.33)) {
+        expect(seat.x).toBeGreaterThan(7.5);
+        expect(seat.x).toBeLessThan(92.5);
+      }
+    }
+  });
+
+  it('pulls bets further toward the pot on a landscape phone', () => {
     const near = seatSpots(2, 0, 'wide')[1];
-    const far = seatSpots(2, 0, 'wide', undefined, undefined, 0.5)[1];
+    const far = seatSpots(2, 0, 'landscape')[1];
     expect(far.bet.y).toBeGreaterThan(near.bet.y); // the top seat's bet comes further down
     expect(far.bet.y).toBeLessThan(50);
   });

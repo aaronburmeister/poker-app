@@ -31,7 +31,7 @@ function rankMask(cards: Card[]): number {
 
 export function openEnded(hole: Card[], board: Card[]): boolean {
   const all = rankMask([...hole, ...board]);
-  const mine = rankMask(hole);
+  const there = rankMask(board);
   // Already a straight: not a draw
   for (let top = 12; top >= 4; top--) {
     const run = 0b11111 << (top - 4);
@@ -41,7 +41,8 @@ export function openEnded(hole: Card[], board: Card[]): boolean {
   // makes it); J-Q-K-A and A-2-3-4 don't, since only one card completes them.
   for (let low = 0; low <= 8; low++) {
     const run = 0b1111 << low;
-    if ((all & run) === run && (mine & run) !== 0) return true;
+    // Four in a row already on the board gives everyone the same straight
+    if ((all & run) === run && (there & run) !== run) return true;
   }
   return false;
 }

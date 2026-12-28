@@ -104,14 +104,16 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
   const tall = compact && portrait;
 
   const feltRef = useRef<HTMLDivElement>(null);
-  const shape = tall ? 'tall' : 'wide';
+  const shape = tall ? 'tall' : compact ? 'landscape' : 'wide';
   const layout = compact ? 'compact' : 'desktop';
   const aspect = useAspect(feltRef, DEFAULT_ASPECT[shape], layout);
   const boardRef = useRef<HTMLDivElement>(null);
   const boardBox = useBoardBox(feltRef, boardRef, layout);
   const myIndex = state.players.findIndex(p => p.id === state.myPlayerId);
-  // A landscape phone's felt is short, so bets sit further from their seats
-  const spots = seatSpots(state.players.length, myIndex, shape, aspect, boardBox, compact && !tall ? 0.5 : undefined);
+  const spots = seatSpots(state.players.length, myIndex, shape, aspect, boardBox);
+  // Drawn from the top of the screen down: where seats crowd, a player's cards then cover the
+  // bottom of the name box above, rather than that box covering their cards
+  const drawOrder = spots.map((_, i) => i).sort((a, b) => spots[a].seat.y - spots[b].seat.y);
   const pot = totalPot(state);
 
   const headsUp = state.players.length === 2;
@@ -174,7 +176,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
         {!winnersInDock && winners}
       </div>
 
-      {state.players.map((player, i) => (
+      {drawOrder.map(i => [state.players[i], i] as const).map(([player, i]) => (
         <div
           key={player.id}
           // Left-hand seats put their badge on the left, out toward the rim

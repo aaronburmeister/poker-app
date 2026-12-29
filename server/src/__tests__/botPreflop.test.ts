@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { BotPersonalityId, Card, GameState, PlayerAction, Position, Rank, RoomOptions, Suit } from '@poker/shared';
 import { comboCount, HANDS_BY_STRENGTH } from '@poker/shared';
+import { Deck } from '../Deck';
 import { GameEngine } from '../GameEngine';
 import { BotPlayer } from '../BotPlayer';
 import { readPreflop } from '../bot/preflop';
@@ -236,7 +237,7 @@ describe('legal moves', () => {
         chips: BB * (1 + Math.floor(Math.random() * 150)),
         isBot: true, seatIndex: i, isConnected: true,
       }));
-      const engine = new GameEngine(players, OPTS);
+      const engine = new GameEngine(players, OPTS, { createDeck: () => new Deck(Math.random) });
       engine.startHand();
       for (let guard = 0; guard < 300 && engine.getCurrentPlayerId(); guard++) {
         const id = engine.getCurrentPlayerId()!;

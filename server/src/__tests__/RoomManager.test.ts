@@ -77,4 +77,24 @@ describe('RoomManager', () => {
     manager.leaveRoom('s2');
     expect(manager.getRoom(seat.roomCode)!.getPlayerIds()).toEqual([seat.playerId]);
   });
+
+  it('when full, a room everyone has left makes way for a new one', () => {
+    const manager = new RoomManager({ maxRooms: 2 });
+    const playing = manager.createRoom('s1', 'Host', OPTS);
+    const left = manager.createRoom('s2', 'Host', OPTS);
+    manager.leaveRoom('s2');
+    manager.createRoom('s3', 'Host', OPTS);
+    expect(manager.roomCount).toBe(2);
+    expect(manager.getRoom(left.roomCode)).toBeUndefined();
+    expect(manager.getRoom(playing.roomCode)).toBeDefined();
+  });
+
+  it('when full, never drops a room someone could come back to', () => {
+    const manager = new RoomManager({ maxRooms: 1 });
+    const seat = manager.createRoom('s1', 'Host', OPTS);
+    manager.handleDisconnect('s1');
+    expect(() => manager.createRoom('s2', 'Other', OPTS)).toThrow(/server is full/);
+    manager.rejoinRoom(seat, 's3');
+    expect(manager.seatOf('s3').playerId).toBe(seat.playerId);
+  });
 });

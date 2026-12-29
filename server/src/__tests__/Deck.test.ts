@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Deck } from '../Deck';
 
 describe('Deck', () => {
@@ -37,5 +37,12 @@ describe('Deck', () => {
     const deck = new Deck();
     const ranks = new Set(Array.from({ length: 52 }, () => deck.deal()).map(c => c.rank));
     expect(ranks).toEqual(new Set(['2','3','4','5','6','7','8','9','T','J','Q','K','A']));
+  });
+
+  it("doesn't shuffle with Math.random, whose next numbers can be worked out", () => {
+    const spy = vi.spyOn(Math, 'random');
+    new Deck();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

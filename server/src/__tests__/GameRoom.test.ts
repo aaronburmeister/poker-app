@@ -133,7 +133,7 @@ describe('GameRoom — bots', () => {
     const first = currentId(room);
     expect(first).not.toBe(room.hostId);
     const logLength = room.getStateForPlayer('x').handLog.length;
-    vi.advanceTimersByTime(MAX_THINK_MS);
+    vi.advanceTimersByTime(DEFAULT_TIMING.dealDelayMs + MAX_THINK_MS);
     expect(room.getStateForPlayer('x').handLog.length).toBeGreaterThan(logLength);
   });
 
@@ -171,7 +171,7 @@ describe('GameRoom — bots', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     room.startGame(room.hostId);
     const bot = currentId(room);
-    vi.advanceTimersByTime(DEFAULT_TIMING.botDelayMs);
+    vi.advanceTimersByTime(DEFAULT_TIMING.dealDelayMs + DEFAULT_TIMING.botDelayMs);
     const s = room.getStateForPlayer('x');
     expect(s.players.find(p => p.id === bot)!.status).toBe('folded');
     expect(currentId(room)).not.toBe(bot);
@@ -199,8 +199,23 @@ describe('GameRoom — bots', () => {
     expect(() => room.setBotDifficulty(guestId, botOf().id, 'hard')).toThrow(/Only the host/);
   });
 
+  it('waits for the cards to be dealt before the first bot of a hand acts, and only then', () => {
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    room.addBot(room.hostId);
+    room.addBot(room.hostId);
+    (room as any).bot.think = () => ({ action: { type: 'CALL' }, thinkMs: 400 });
+    const actions = () => room.getStateForPlayer('x').events.filter(e => e.type === 'PLAYER_ACTED').length;
+    room.startGame(room.hostId); // the button, a bot, is first to act 3-handed
+    vi.advanceTimersByTime(DEFAULT_TIMING.dealDelayMs + 399);
+    expect(actions()).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(actions()).toBe(1);
+    vi.advanceTimersByTime(400); // the next bot only takes its thinking time
+    expect(actions()).toBe(2);
+  });
+
   it("scales bots' thinking time by the room's bot speed", () => {
-    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS, { botDelayMs: 120 });
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS, { botDelayMs: 120, dealDelayMs: 0 });
     room.addBot(room.hostId);
     room.addBot(room.hostId);
     room.startGame(room.hostId);
@@ -310,7 +325,7 @@ describe('GameRoom — pausing while no humans are connected', () => {
     expect(snapshot(room)).toEqual(before);
 
     room.handleReconnect(hostId, token, 'sock-2');
-    vi.advanceTimersByTime(MAX_THINK_MS);
+    vi.advanceTimersByTime(DEFAULT_TIMING.dealDelayMs + MAX_THINK_MS);
     expect(snapshot(room).log).toBeGreaterThan(before.log);
   });
 

@@ -3,7 +3,7 @@ import type {
   BotDifficulty, BotPersonalityChoice, BotPersonalityId, GameOverInfo, GameState, PlayerAction, PlayerPreferences,
   PlayerStats, RoomOptions, Standing,
 } from '@poker/shared';
-import { addStats, DEFAULT_BOT_DIFFICULTY, EMPTY_STATS, riverLuck, tallyHand } from '@poker/shared';
+import { addStats, DEAL_MS, DEFAULT_BOT_DIFFICULTY, EMPTY_STATS, riverLuck, tallyHand } from '@poker/shared';
 import { GameEngine } from './GameEngine';
 import { BotPlayer } from './BotPlayer';
 
@@ -31,6 +31,8 @@ export interface RoomTiming {
    * Also the pause before a bot whose decision failed checks or folds.
    */
   botDelayMs: number;
+  /** Extra time before the first bot of a hand acts, while the cards are dealt on screen */
+  dealDelayMs: number;
   /** Pause after a hand everyone else folded before the next one is dealt */
   nextHandDelayMs: number;
   /** Longer pause after a showdown, to read the revealed hands and the winning five */
@@ -51,6 +53,7 @@ export interface RoomTiming {
 
 export const DEFAULT_TIMING: RoomTiming = {
   botDelayMs: 1200,
+  dealDelayMs: DEAL_MS,
   nextHandDelayMs: 4000,
   showdownDelayMs: 7000,
   runoutDelayMs: 1500,
@@ -402,6 +405,7 @@ export class GameRoom {
     let act: () => void;
     if (player.isBot) {
       ({ delay, act } = this.planBotTurn(player));
+      if (engine.isJustDealt()) delay += this.timing.dealDelayMs;
     } else {
       delay = player.away ? this.timing.awayActDelayMs : this.timing.disconnectGraceMs;
       act = () => { player.away = true; this.autoAct(currentId); };

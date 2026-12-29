@@ -41,6 +41,12 @@ export type GameEventBody =
   /** One per pot, the main pot first. More than one winner means a split. */
   | { type: 'POT_AWARDED'; amount: number; winners: ChipAmount[] };
 
+/**
+ * How long the opening deal takes on screen, in milliseconds. The server waits this long
+ * before the first bot of a hand acts, so nobody folds cards that are still in the air.
+ */
+export const DEAL_MS = 850;
+
 export interface ChipAmount {
   playerId: string;
   amount: number;

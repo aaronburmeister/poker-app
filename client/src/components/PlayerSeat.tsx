@@ -126,7 +126,7 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, limp, he
         <div className="player-chips">{fmtChips(player.chips)}</div>
         {stats && stats.hands > 0 && <StatsHud stats={stats} onOpen={onOpenStats} />}
         {winLabel
-          ? <div className="player-win-chance">{winLabel}</div>
+          ? <div key={winLabel} className="player-win-chance">{winLabel}</div>
           : statusLabel && <div className="player-status">{statusLabel}</div>}
         {actionLabel && <div className="player-action-label">{actionLabel}</div>}
       </div>

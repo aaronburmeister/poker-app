@@ -1,6 +1,5 @@
-import { RANKS_HIGH_TO_LOW } from '../ranges';
-import type { Card, GameState, Suit } from '../types';
-import { cardId } from './equity';
+import type { Card, GameState } from '../types';
+import { cardId, FULL_DECK } from './equity';
 import { scoreHand } from './fastEval';
 
 /**
@@ -24,9 +23,6 @@ export interface RiverLuck {
   chips: number;
 }
 
-const SUITS: Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
-const DECK: Card[] = RANKS_HIGH_TO_LOW.flatMap(rank => SUITS.map(suit => ({ rank, suit })));
-
 type ShowdownState = Pick<GameState, 'communityCards' | 'pots' | 'showdownHands'>;
 
 /** Each live player's river luck, or {} when the hand didn't reach a showdown on the river */
@@ -37,7 +33,7 @@ export function riverLuck({ communityCards: board, pots, showdownHands }: Showdo
 
   const turn = board.slice(0, 4);
   const known = new Set([...turn, ...live.flatMap(([, h]) => h.cards)].map(cardId));
-  const rivers = DECK.filter(c => !known.has(cardId(c)));
+  const rivers = FULL_DECK.filter(c => !known.has(cardId(c)));
   const scoresOn = (river: Card) => new Map(live.map(([id, h]) => [id, scoreHand([...h.cards, ...turn, river])]));
   const winnersAmong = (scores: Map<string, number>, players: string[]) => {
     const best = Math.max(...players.map(id => scores.get(id)!));

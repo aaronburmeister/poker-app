@@ -99,6 +99,8 @@ Refreshing the page or briefly losing connection keeps your seat. If you're away
 
 To bet or raise, press Bet or Raise, then tap a size. Before the flop the sizes are multiples of the big blind (or of the raise you face); after it, fractions of the pot. There's also All-in, and Custom for typing any amount.
 
+On a computer you can play with the keyboard: **F** folds, **C** checks or calls, **R** opens the bet sizes and **Esc** goes back. Going all-in always takes a click.
+
 At the table, open **Settings** (⚙):
 
 - **Odds Assistant** shows pot odds, outs, equity estimates and a recommended action on your turn.

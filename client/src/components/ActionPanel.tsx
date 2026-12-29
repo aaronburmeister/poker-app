@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Card, GameState, PlayerAction } from '@poker/shared';
 import { socket } from '../socket';
 import { clampTyped, defaultSize, middleOf, sizeOptions, sizingSpot, suggestedIds } from '../betting/betSizing';
 import { analyzeSpot } from '../learning/advisor';
 import { limpToAct } from '../learning/limping';
+import { KeyShortcuts } from './KeyShortcuts';
 
 interface Props {
   state: GameState;
@@ -15,11 +16,23 @@ function fmtChips(n: number): string {
   return n.toLocaleString();
 }
 
+/** Keys this soon after your turn starts were meant for something before it */
+const TURN_GUARD_MS = 300;
+/** Keys this soon after an action are a double press */
+const REPEAT_GUARD_MS = 500;
+
+/** The shortcut's letter, on the button (hidden on touch screens) */
+function KeyHint({ children }: { children: string }) {
+  return <span className="key-hint" aria-hidden="true">{children}</span>;
+}
+
 /**
  * Fold / check / call / raise. Raise (or Bet) opens the sizing panel in place of the
  * buttons: standard sizes for the street, All-in and Custom (a number field). A size
  * button bets at once; Back returns to the three choices. With the Odds Assistant on,
  * sizes it suggests are marked with a star.
+ * Keys do what the visible buttons do: F folds, C checks or calls, R opens the sizes and Esc
+ * goes back. None of them can put you all-in; that always takes a click.
  * Remount (via `key`) for each new decision so it starts closed.
  */
 export function ActionPanel({ state, showAdvice = false }: Props) {
@@ -27,6 +40,7 @@ export function ActionPanel({ state, showAdvice = false }: Props) {
   const [sizing, setSizing] = useState(false);
   const [custom, setCustom] = useState(false);
   const [typed, setTyped] = useState('');
+  const keysFrom = useRef(performance.now() + TURN_GUARD_MS);
 
   const suggestion = useMemo(() => {
     const cards = me?.cards.filter((c): c is Card => c !== null) ?? [];
@@ -54,6 +68,18 @@ export function ActionPanel({ state, showAdvice = false }: Props) {
     socket.emit('player_action', action);
   }
 
+  /** Send an action from the keyboard, unless the key was pressed too soon to be meant for this */
+  function sendByKey(action: PlayerAction) {
+    if (performance.now() < keysFrom.current) return;
+    keysFrom.current = performance.now() + REPEAT_GUARD_MS;
+    send(action);
+  }
+
+  function closeSizing() {
+    setSizing(false);
+    setCustom(false);
+  }
+
   function bet(amount: number) {
     send(amount >= allInTotal ? { type: 'ALL_IN' } : { type: 'RAISE', amount });
   }
@@ -76,6 +102,7 @@ export function ActionPanel({ state, showAdvice = false }: Props) {
 
     return (
       <div className="action-panel action-panel--sizing">
+        <KeyShortcuts actions={{ escape: closeSizing }} />
         {suggestion && (
           <div className="bet-suggestion">
             ★ Odds Assistant: {suggestion.min >= allInTotal ? 'all-in'
@@ -133,8 +160,8 @@ export function ActionPanel({ state, showAdvice = false }: Props) {
         )}
 
         <div className="bet-sizing-footer">
-          <button className="btn btn-secondary" onClick={() => { setSizing(false); setCustom(false); }}>
-            ‹ Back
+          <button className="btn btn-secondary" aria-keyshortcuts="Escape" onClick={closeSizing}>
+            ‹ Back<KeyHint>Esc</KeyHint>
           </button>
           {custom && (
             <button
@@ -152,18 +179,25 @@ export function ActionPanel({ state, showAdvice = false }: Props) {
     );
   }
 
+  const shortcuts: Record<string, () => void> = {};
+  if (canCheck) shortcuts.c = () => sendByKey({ type: 'CHECK' });
+  else shortcuts.f = () => sendByKey({ type: 'FOLD' });
+  if (canCall) shortcuts.c = () => sendByKey({ type: 'CALL' });
+  if (canSize) shortcuts.r = () => setSizing(true);
+
   return (
     <div className="action-panel">
+      <KeyShortcuts actions={shortcuts} />
       {/* Folding when you could check for free is never right */}
       {!canCheck && (
-        <button className="btn btn-danger" onClick={() => send({ type: 'FOLD' })}>
-          Fold
+        <button className="btn btn-danger" aria-keyshortcuts="F" onClick={() => send({ type: 'FOLD' })}>
+          Fold<KeyHint>F</KeyHint>
         </button>
       )}
 
       {canCheck && (
-        <button className="btn btn-secondary" onClick={() => send({ type: 'CHECK' })}>
-          Check
+        <button className="btn btn-secondary" aria-keyshortcuts="C" onClick={() => send({ type: 'CHECK' })}>
+          Check<KeyHint>C</KeyHint>
         </button>
       )}
 
@@ -172,15 +206,16 @@ export function ActionPanel({ state, showAdvice = false }: Props) {
           className="btn btn-secondary"
           title={limp === 'limp' ? 'Call just the big blind, without raising'
             : limp === 'complete' ? 'Top up your small blind to the big blind' : undefined}
+          aria-keyshortcuts="C"
           onClick={() => send({ type: 'CALL' })}
         >
-          {callLabel} {fmtChips(callAmount)}
+          {callLabel} {fmtChips(callAmount)}<KeyHint>C</KeyHint>
         </button>
       )}
 
       {canSize && (
-        <button className="btn btn-primary" onClick={() => setSizing(true)} aria-haspopup="true">
-          {verb}…
+        <button className="btn btn-primary" aria-keyshortcuts="R" onClick={() => setSizing(true)} aria-haspopup="true">
+          {verb}…<KeyHint>R</KeyHint>
         </button>
       )}
 

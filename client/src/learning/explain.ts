@@ -84,14 +84,12 @@ export function explainSpot(a: Omit<SpotAnalysis, 'recommendation'>, action: str
       `${o.name} ${o.story}: that leaves ${o.share < 0.01 ? 'under 1%' : `about ${pct(o.share * 100)}`} of hands.`).join(' '));
   }
 
-  // First to open, the choice is raise or fold, so the price of a call isn't the point. The
-  // same goes for a raise: it can also win the pot at once.
-  const opening = a.isPreflop && facingBet && a.betLevel === 0 && a.numLimpers === 0;
-  const priceMatters = !opening && !(aggressive && a.equityPct < a.potOddsPct);
-  if (opening && action === 'RAISE') {
+  if (a.priceRole === 'chart' && action === 'RAISE') {
+    const fair = 100 / (a.numOpponents + 1);
     add('equity', `You don't need to win most showdowns to raise here: often everyone folds and you take the blinds. ` +
-      `If all the hands were played to the end, you'd win about ${pct(a.equityPct)}.`);
-  } else if (facingBet && priceMatters) {
+      `If all the hands were played to the end, you'd win about ${pct(a.equityPct)}` +
+      (a.equityPct >= fair + 1 ? `, more than an even share (${pct(fair)}).` : '.'));
+  } else if (a.priceRole === 'decides') {
     add('potOdds', `You pay ${fmt(a.callAmount)} for a pot of ${fmt(a.potAfterCall)} after your call: ` +
       `${fmt(a.callAmount)} ÷ ${fmt(a.potAfterCall)} = ${pct(a.potOddsPct)}. ${share(a)}, ` +
       (Math.abs(a.equityPct - a.potOddsPct) < 2 ? 'so it is close.'

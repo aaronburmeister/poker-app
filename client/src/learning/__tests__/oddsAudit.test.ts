@@ -169,3 +169,38 @@ describe('preflop advice', () => {
     expect(a.recommendation.why![0].text).toContain('you act after them');
   });
 });
+
+describe('when the price of a call matters', () => {
+  const why = (a: ReturnType<typeof spot>) => (a.recommendation.why ?? []).map(p => p.concept);
+
+  it('is not shown as the test for a first raise from the button', () => {
+    const a = spot('Ah 6c', '', [], [2000, 2000, 2000]);
+    expect(a.position).toBe('BTN');
+    expect(a.recommendation.action).toBe('RAISE');
+    // About 37.9% against two random hands, by an independent simulation
+    expect(a.equityPct).toBeGreaterThan(35);
+    expect(a.equityPct).toBeLessThan(41);
+    expect(a.equityPct).toBeLessThan(a.potOddsPct + 1);
+    expect(a.priceRole).toBe('chart');
+    expect(why(a)).not.toContain('potOdds');
+    expect(a.recommendation.why!.find(p => p.concept === 'equity')!.text).toContain('more than an even share (33%)');
+  });
+
+  it('is not the reason for a first-in fold either', () => {
+    const a = spot('7h 2c', '', [], [2000, 2000, 2000]);
+    expect(a.recommendation.action).toBe('FOLD');
+    expect(a.priceRole).toBe('chart');
+  });
+
+  it('decides when your stack is too short to raise', () => {
+    const a = spot('Ah 6c', '', [], [2000, 15, 2000]);
+    expect(a.recommendation.action).toBe('CALL');
+    expect(a.priceRole).toBe('decides');
+    expect(why(a)).toContain('potOdds');
+  });
+
+  it('decides against a raise, and is absent when you can check', () => {
+    expect(spot('Ah 6c', '', [50], [2000, 2000]).priceRole).toBe('decides');
+    expect(spot('Ks Qd', 'Kh 7s 2s', FLOP).priceRole).toBe('none');
+  });
+});

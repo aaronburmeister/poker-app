@@ -63,7 +63,7 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
   myCards: Card[];
 }) {
   const {
-    callAmount, potAfterCall, outOfReach, potOddsPct, implied, spr, texture, onRiver,
+    callAmount, currentPot, priceRole, potAfterCall, outOfReach, potOddsPct, implied, spr, texture, onRiver,
     preflopStrength, betLevel, facing, headsUp, position, postflopPosition, myHandKey, canRaise, opponents, toAct, postflopInfo,
     equityMultiplier, hitPct, splitPct, hasSidePots, preflopNote, outs, cleanOuts, isMadeHand, equityPct, recommendation, chartCheck, inChart,
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,7 +241,18 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
       </div>
 
       {/* ── Pot odds ── */}
-      {callAmount > 0 && (
+      {priceRole === 'chart' && (
+        <div className="odds-section">
+          <div className="odds-row">
+            <span className="odds-label">Pot odds</span>
+            <span className="odds-muted odds-small">
+              Not what decides this. Nobody has called or raised yet, so it's raise or fold, and the opening range decides.
+              {recommendation.action === 'RAISE' && ` If everyone folds, you win the ${fmtChips(currentPot)} in the pot.`}
+            </span>
+          </div>
+        </div>
+      )}
+      {(priceRole === 'decides' || priceRole === 'raise') && (
         <div className="odds-section">
           <div className="odds-row">
             <span className="odds-label">Pot odds</span>
@@ -249,6 +260,14 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
               Call {fmtChips(callAmount)} for a pot of {fmtChips(potAfterCall)} → need {pct(potOddsPct)}
             </span>
           </div>
+          {priceRole === 'raise' && (
+            <div className="odds-row">
+              <span className="odds-label" />
+              <span className="odds-muted odds-small">
+                That's the price of calling. A raise can also win the pot when they fold
+              </span>
+            </div>
+          )}
           {outOfReach > 0 && (
             <div className="odds-row">
               <span className="odds-label" />
@@ -323,9 +342,9 @@ function OddsPanelBody({ state, me, myCards, onOpenPositionGuide, compact, expan
           {recommendation.callName ?? recommendation.action}
         </span>
         <span className="odds-strip-numbers">
-          {`~${pct(equityPct)} equity`}
-          {callAmount > 0 && ' · '}
-          {callAmount > 0 && `need ${pct(potOddsPct)}`}
+          {/* Only the numbers behind the advice: a price that doesn't matter looks like a contradiction */}
+          {priceRole === 'chart' ? `${inChart ? 'In' : 'Not in'} opening range`
+            : `~${pct(equityPct)} equity${priceRole === 'decides' ? ` · need ${pct(potOddsPct)}` : ''}`}
         </span>
         <span className="odds-strip-hint">{expanded ? 'Hide ▾' : 'Details ▴'}</span>
       </button>

@@ -651,6 +651,14 @@ function getRecommendation(
 
 // ── Whole-spot analysis ───────────────────────────────────────────────────────
 
+/**
+ * What the price of a call has to do with the advice.
+ * none: there is nothing to call. decides: compare it with your equity.
+ * chart: you're first in, so it's raise or fold and the opening chart decides.
+ * raise: your equity is below the price of a call, but a raise can also win when they fold.
+ */
+export type PriceRole = 'none' | 'decides' | 'chart' | 'raise';
+
 /** Everything the Odds Assistant knows about the current decision */
 export interface SpotAnalysis {
   /** Chips it costs you to call: at most your stack */
@@ -662,6 +670,8 @@ export interface SpotAnalysis {
   outOfReach: number;
   /** Equity needed to call, in percent (0 when not facing a bet) */
   potOddsPct: number;
+  /** How much the price of a call matters to the advice */
+  priceRole: PriceRole;
   /** What later streets must add for a call with a drawing hand to pay; null when it doesn't apply */
   implied: ImpliedOdds | null;
   /** Why your draw can hit and still lose, if it can */
@@ -948,8 +958,15 @@ export function analyzeSpot(
   }
   const inChart = chartCheck?.range.hands.has(myHandKey) ?? false;
 
+  const firstIn = isPreflop && betLevel === 0 && numLimpers === 0;
+  const priceRole: PriceRole = callAmount === 0 ? 'none'
+    // A stack too short to raise, or a call that ends the betting, comes down to the price
+    : firstIn && !callEndsBetting && recommendation.action !== 'CALL' ? 'chart'
+    : recommendation.action === 'RAISE' && equityPct < potOddsPct ? 'raise'
+    : 'decides';
+
   const analysis = {
-    callAmount, currentPot, potAfterCall, outOfReach, potOddsPct, implied, secondBest, spr, texture, canRaise, strongDraw,
+    priceRole, callAmount, currentPot, potAfterCall, outOfReach, potOddsPct, implied, secondBest, spr, texture, canRaise, strongDraw,
     calledEquityPct, cardsToRiver, isPreflop,
     onRiver, preflopStrength, betLevel, facing: raiseName(raises, betLevel), headsUp, position,
     postflopPosition: isPreflop ? null : postflopPosition(state, me), myHandKey, numLimpers,

@@ -195,9 +195,9 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 
 - [ ] **Dealing animation**: hole cards fly from the dealer to each seat at the start of a hand.
 - [ ] **Chip movement**: bets slide from a seat into the pot, and the pot slides to the winner at showdown.
-- [ ] **Pace the all-in runout**: reveal flop → turn → river with a pause between each, instead of all five cards at once.
+- [x] **Pace the all-in runout (5c).** Once nobody can bet, live hands turn face up, then the flop, turn and river come 1.5 seconds apart (`runoutDelayMs`), with one more pause before the result. The room paces it by asking the engine for each street (`continueRunout()`). Folded hands stay hidden until the hand ends. Possible next step: show each player's chance of winning as the cards come.
 - [ ] **Turn timer ring** around the active player's seat. It pairs with auto-fold (Phase 1).
-- [ ] **A real 3D flip** with front and back faces. Today only the face rotates in. Also stagger the flip delay within each street: the turn card currently waits 300 ms because it's index 3.
+- [ ] **A real 3D flip** with front and back faces. Today only the face rotates in. (The flop's cards now flip one after another, and the turn and river at once.)
 - [ ] **Sound effects** (chips, card snap, check knock), with a mute toggle in Settings.
 - [ ] Respect **`prefers-reduced-motion`**.
 - [x] **Hero seat at the bottom (5a).** You sit at the bottom of the oval, next to the action buttons, with the other seats clockwise in dealing order. Seats are spaced evenly around the rim rather than by equal angles, and bets sit between each seat and the pot.

@@ -20,7 +20,7 @@ const c = (s: string): Card => {
  * p2 (index 1), so cards are dealt starting with p3 (index 2) — `holes` is given in
  * player order and rearranged into deal order here.
  */
-function makeEngine(chips: number[], holes?: string[][], board?: string[], opts: Partial<RoomOptions> = {}) {
+function makeEngine(chips: number[], holes?: string[][], board?: string[], opts: Partial<RoomOptions> = {}, pauseRunout = false) {
   const n = chips.length;
   const players = chips.map((ch, i) => ({
     id: `p${i + 1}`, name: `P${i + 1}`, chips: ch, isBot: false, seatIndex: i, isConnected: true,
@@ -35,7 +35,7 @@ function makeEngine(chips: number[], holes?: string[][], board?: string[], opts:
     ];
     createDeck = () => Deck.withTopCards(top);
   }
-  return new GameEngine(players, { ...OPTS, ...opts }, { createDeck });
+  return new GameEngine(players, { ...OPTS, ...opts }, { createDeck, pauseRunout });
 }
 
 const view = (e: GameEngine, id = 'spectator', revealAllHands = false) =>
@@ -288,5 +288,91 @@ describe('positions', () => {
     e.startHand();
     // Button moves to p2; p3 is skipped, so p4 posts the small blind
     expect(view(e).players.map(p => p.position)).toEqual(['BB', 'BTN', undefined, 'SB']);
+  });
+});
+
+describe('paced all-in runout', () => {
+  const HOLES = [['As', 'Ad'], ['Ks', 'Kd'], ['7c', '2h']];
+  const BOARD = ['3c', '8d', 'Jh', '4s', '9c'];
+  const visible = (e: GameEngine, id: string, viewer: string, revealAll = false) =>
+    view(e, viewer, revealAll).players.find(p => p.id === id)!.cards.every(x => x !== null);
+
+  /** p2 (button) shoves 300, p3 folds, p1 calls with chips behind */
+  function shoved(pause: boolean) {
+    const e = makeEngine([1000, 300, 1000], HOLES, BOARD, {}, pause);
+    e.startHand();
+    e.handleAction('p2', { type: 'ALL_IN' });
+    e.handleAction('p3', { type: 'FOLD' });
+    e.handleAction('p1', { type: 'CALL' });
+    return e;
+  }
+
+  it('turns live hands face up, and keeps folded ones hidden until the end', () => {
+    const e = shoved(true);
+    expect(visible(e, 'p1', 'p3')).toBe(true);
+    expect(visible(e, 'p2', 'p3')).toBe(true);
+    expect(visible(e, 'p3', 'p1', true)).toBe(false);
+    while (e.isRunningOut()) e.continueRunout();
+    expect(visible(e, 'p3', 'p1', true)).toBe(true);
+    expect(visible(e, 'p3', 'p1', false)).toBe(false);
+  });
+
+  it('lets nobody act, even a player with chips left', () => {
+    const e = shoved(true);
+    for (let street = 0; street < 3; street++) {
+      expect(e.getCurrentPlayerId()).toBeNull();
+      for (const id of ['p1', 'p2', 'p3']) {
+        expect(view(e, id).isMyTurn).toBe(false);
+        expect(() => e.handleAction(id, { type: 'CHECK' })).toThrow();
+      }
+      e.continueRunout();
+    }
+  });
+
+  it('ends exactly like an instant runout: result, chips and log', () => {
+    const paced = shoved(true), instant = shoved(false);
+    expect(instant.isRunningOut()).toBe(false);
+    let steps = 0;
+    while (paced.isRunningOut()) { paced.continueRunout(); steps++; }
+    expect(steps).toBe(4);
+    expect(view(paced)).toEqual(view(instant));
+    expect(paced.getHandLog()).toEqual(instant.getHandLog());
+    expect(totalChips(paced)).toBe(2300);
+  });
+
+  it('picks up from the street the all-in happened on', () => {
+    const e = makeEngine([1000, 1000], [['As', 'Ad'], ['Ks', 'Kd']], BOARD, {}, true);
+    e.startHand();
+    e.handleAction(current(e), { type: 'CALL' });
+    e.handleAction(current(e), { type: 'CHECK' });
+    e.handleAction(current(e), { type: 'ALL_IN' });
+    expect(e.isRunningOut()).toBe(false); // the other player still decides
+    expect(visible(e, 'p1', 'spectator')).toBe(false);
+    e.handleAction(current(e), { type: 'CALL' });
+    expect(e.isRunningOut()).toBe(true);
+    expect(view(e).communityCards).toHaveLength(3);
+    e.continueRunout();
+    expect(view(e).communityCards).toHaveLength(4);
+    expect(view(e).handLog.filter(l => l.isStreetMarker).map(l => l.street)).toEqual(['turn']);
+  });
+
+  it('skips the runout when the all-in comes on the river', () => {
+    const e = makeEngine([1000, 1000], [['As', 'Ad'], ['Ks', 'Kd']], BOARD, {}, true);
+    e.startHand();
+    e.handleAction(current(e), { type: 'CALL' });
+    e.handleAction(current(e), { type: 'CHECK' });
+    for (let i = 0; i < 4; i++) e.handleAction(current(e), { type: 'CHECK' });
+    e.handleAction(current(e), { type: 'ALL_IN' });
+    e.handleAction(current(e), { type: 'CALL' });
+    expect(view(e).phase).toBe('showdown');
+  });
+
+  it('runs out when the blinds alone put someone all-in', () => {
+    const e = makeEngine([1000, 5], undefined, undefined, {}, true);
+    e.startHand();
+    expect(e.isRunningOut()).toBe(true);
+    while (e.isRunningOut()) e.continueRunout();
+    expect(view(e).communityCards).toHaveLength(5);
+    expect(totalChips(e)).toBe(1005);
   });
 });

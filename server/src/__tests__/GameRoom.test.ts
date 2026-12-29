@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RoomOptions } from '@poker/shared';
 import { riverLuck } from '@poker/shared';
-import { GameRoom, DEFAULT_TIMING } from '../GameRoom';
+import { GameRoom, DEFAULT_TIMING, type RoomTiming } from '../GameRoom';
 import { MAX_THINK_MS } from '../bot/timing';
 
 const OPTS: RoomOptions = {
@@ -12,9 +12,9 @@ const OPTS: RoomOptions = {
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
-/** Host ('host-sock') plus one more human ('guest-sock') */
-function twoHumans(opts: Partial<RoomOptions> = {}) {
-  const room = new GameRoom('ROOM01', 'host-sock', 'Host', { ...OPTS, ...opts });
+/** Host ('host-sock') plus one more human ('guest-sock'). All-in boards run out at once by default. */
+function twoHumans(opts: Partial<RoomOptions> = {}, timing: Partial<RoomTiming> = { runoutDelayMs: 0 }) {
+  const room = new GameRoom('ROOM01', 'host-sock', 'Host', { ...OPTS, ...opts }, timing);
   const guest = room.addPlayer('guest-sock', 'Guest');
   return { room, hostId: room.hostId, guestId: guest.playerId, guestToken: guest.token };
 }
@@ -87,7 +87,7 @@ describe('GameRoom — bots', () => {
   });
 
   it('reveals a random personality on the game-over screen', () => {
-    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS, { runoutDelayMs: 0 });
     room.addBot(room.hostId, 'easy');
     room.startGame(room.hostId);
     // The host shoves every hand until someone has every chip
@@ -448,7 +448,7 @@ describe('GameRoom — player stats', () => {
   });
 
   it("changing a bot's personality resets that bot's stats only", () => {
-    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS);
+    const room = new GameRoom('ROOM01', 'host-sock', 'Host', OPTS, { runoutDelayMs: 0 });
     room.addBot(room.hostId, 'easy');
     const botId = room.getStateForPlayer('x').players[1].id;
     room.setBotPersonality(room.hostId, botId, 'nit');
@@ -470,5 +470,74 @@ describe('GameRoom — player stats', () => {
     const stats = room.getStateForPlayer('x').playerStats!;
     expect(stats[botId]).toBeUndefined();
     expect(stats[room.hostId].hands).toBeGreaterThan(0);
+  });
+});
+
+describe('GameRoom — all-in runout', () => {
+  const step = DEFAULT_TIMING.runoutDelayMs;
+
+  function allIn() {
+    const t = twoHumans({}, {});
+    t.room.startGame(t.hostId);
+    t.room.handleAction(currentId(t.room), { type: 'ALL_IN' });
+    t.room.handleAction(currentId(t.room), { type: 'CALL' });
+    const board = () => t.room.getStateForPlayer(t.hostId).communityCards.length;
+    return { ...t, board };
+  }
+
+  it('shows the hands first, then deals one street at a time', () => {
+    const { room, hostId, board } = allIn();
+    const changes = vi.fn();
+    room.onStateChange = changes;
+
+    const start = room.getStateForPlayer(hostId);
+    expect(start).toMatchObject({ phase: 'preflop', runout: true, isMyTurn: false, communityCards: [] });
+    expect(start.winners).toBeUndefined();
+    expect(start.players.every(p => p.cards.every(c => c !== null))).toBe(true);
+
+    const seen: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(step - 1);
+      expect(board()).toBe(seen.at(-1) ?? 0); // not early
+      vi.advanceTimersByTime(1);
+      seen.push(board());
+    }
+    expect(seen).toEqual([3, 4, 5]);
+    expect(room.getPhase()).toBe('river'); // the river gets its own moment before the result
+    vi.advanceTimersByTime(step);
+    expect(room.getPhase()).toBe('showdown');
+    expect(room.getStateForPlayer(hostId)).toMatchObject({ runout: false });
+    expect(room.getStateForPlayer(hostId).winners!.length).toBeGreaterThan(0);
+    expect(changes).toHaveBeenCalledTimes(4); // every street is broadcast
+
+    // The usual pause to read the result starts only now
+    vi.advanceTimersByTime(DEFAULT_TIMING.showdownDelayMs - 1);
+    expect(room.getPhase()).toBe('showdown');
+    vi.advanceTimersByTime(1);
+    expect(room.getPhase()).not.toBe('showdown');
+  });
+
+  it('pauses while nobody is connected, and carries on when someone returns', () => {
+    const { room, hostId, guestId, guestToken, board } = allIn();
+    vi.advanceTimersByTime(step);
+    expect(board()).toBe(3);
+    room.handleDisconnect(hostId, 'host-sock');
+    vi.advanceTimersByTime(step);
+    expect(board()).toBe(4); // the guest is still watching
+    room.handleDisconnect(guestId, 'guest-sock');
+    vi.advanceTimersByTime(step * 10);
+    expect(board()).toBe(4);
+    room.handleReconnect(guestId, guestToken, 'guest-sock-2');
+    vi.advanceTimersByTime(step);
+    expect(board()).toBe(5);
+    vi.advanceTimersByTime(step);
+    expect(room.getPhase()).toBe('showdown');
+  });
+
+  it('stops dealing once the room is destroyed', () => {
+    const { room, board } = allIn();
+    room.destroy();
+    vi.advanceTimersByTime(step * 10);
+    expect(board()).toBe(0);
   });
 });

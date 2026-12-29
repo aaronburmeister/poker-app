@@ -36,6 +36,11 @@ export interface RoomTiming {
   /** Longer pause after a showdown, to read the revealed hands and the winning five */
   showdownDelayMs: number;
   /**
+   * Pause before each street when everyone is all-in and the board runs out: first to see
+   * the hands, then after the flop, turn and river. 0 deals it all at once.
+   */
+  runoutDelayMs: number;
+  /**
    * How long a disconnected player's turn waits for them before auto check/fold, while
    * other humans are playing. With no humans connected the game pauses instead.
    */
@@ -48,6 +53,7 @@ export const DEFAULT_TIMING: RoomTiming = {
   botDelayMs: 1200,
   nextHandDelayMs: 4000,
   showdownDelayMs: 7000,
+  runoutDelayMs: 1500,
   disconnectGraceMs: 15_000,
   awayActDelayMs: 1000,
 };
@@ -98,6 +104,7 @@ export class GameRoom {
   private nextHandTimer: ReturnType<typeof setTimeout> | null = null;
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
   private turnTimerKey: string | null = null;
+  private runoutTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
 
   /** Called after every state change; the server re-broadcasts state */
@@ -341,6 +348,7 @@ export class GameRoom {
   destroy(): void {
     this.destroyed = true;
     this.clearTurnTimer();
+    this.clearRunoutTimer();
     this.clearNextHandTimer();
     this.onStateChange = null;
   }
@@ -357,7 +365,11 @@ export class GameRoom {
         // Nobody is here: pause, so the bots don't play on and blind them out.
         // Reconnecting calls changed() again, which restarts the right timer.
         this.clearTurnTimer();
+        this.clearRunoutTimer();
         this.clearNextHandTimer();
+      } else if (this.engine.isRunningOut()) {
+        this.clearTurnTimer();
+        this.scheduleRunout();
       } else if (showdown) {
         this.clearTurnTimer();
         this.scheduleNextHand();
@@ -464,6 +476,22 @@ export class GameRoom {
     this.turnTimerKey = null;
   }
 
+  /** Deal the next street of an all-in board after a pause */
+  private scheduleRunout(): void {
+    if (this.runoutTimer) return;
+    this.runoutTimer = setTimeout(() => {
+      this.runoutTimer = null;
+      if (this.destroyed) return;
+      this.engine?.continueRunout();
+      this.changed();
+    }, this.timing.runoutDelayMs);
+  }
+
+  private clearRunoutTimer(): void {
+    if (this.runoutTimer) clearTimeout(this.runoutTimer);
+    this.runoutTimer = null;
+  }
+
   private clearNextHandTimer(): void {
     if (this.nextHandTimer) clearTimeout(this.nextHandTimer);
     this.nextHandTimer = null;
@@ -528,6 +556,7 @@ export class GameRoom {
       {
         startingHandNumber: this.handNumber,
         startingDealerPlayerId: this.buttonAnchorId(eligible),
+        pauseRunout: this.timing.runoutDelayMs > 0,
       },
     );
     this.engine.startHand();

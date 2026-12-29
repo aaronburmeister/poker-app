@@ -108,6 +108,8 @@ At the table, open **Settings** (⚙):
 - **Hand review**: open a hand in **History** to see your hole cards, your seat, and each of your decisions next to what the Odds Assistant would have done, and why. This works even with the Odds Assistant switched off.
 - **Reveal all hands** shows every player's cards when a hand ends, including folded hands, so you can see what your opponents were playing. This is on by default; turn it off for standard poker rules.
 
+When everyone left is all-in, their hands turn face up and the rest of the board is dealt one street at a time.
+
 When a hand goes to showdown, the winning five cards light up on the board and in the winner's hand, and the table waits 7 seconds before the next deal so you can read everyone's cards.
 
 ## Roadmap

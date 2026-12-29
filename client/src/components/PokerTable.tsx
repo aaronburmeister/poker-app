@@ -167,7 +167,8 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
               key={i}
               card={state.communityCards[i] ?? null}
               faceDown={i >= state.communityCards.length}
-              animDelay={i * 100}
+              // The flop's three cards turn one after another; the turn and river at once
+              animDelay={i < 3 ? i * 100 : 0}
               glow={glowFor(state.communityCards[i] ?? null, winKeys, true)}
             />
           ))}
@@ -189,7 +190,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
         >
           <PlayerSeat
             player={player}
-            isCurrentTurn={i === state.currentPlayerIndex && state.phase !== 'showdown' && state.phase !== 'waiting'}
+            isCurrentTurn={i === state.currentPlayerIndex && !state.runout && state.phase !== 'showdown' && state.phase !== 'waiting'}
             isSelf={player.id === state.myPlayerId}
             lastAction={state.roundActions[player.id]}
             limp={state.phase === 'preflop' ? seatLimp(state.handLog, player.id) : null}

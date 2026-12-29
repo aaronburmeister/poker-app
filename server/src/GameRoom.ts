@@ -92,6 +92,8 @@ export class GameRoom {
   /** 1 for the first game in this room, +1 per rematch */
   private gameNumber = 0;
   private dealerPlayerId: string | null = null;
+  /** The last event number used (GameState.events). Never restarts, even for a rematch. */
+  private eventSeq = 0;
   private currentBlindLevelIndex = 0;
   /** Player ids in the order they busted out */
   private eliminationOrder: string[] = [];
@@ -514,6 +516,7 @@ export class GameRoom {
     const chips = this.engine.getChipCounts();
     this.handNumber = this.engine.getHandNumber();
     this.dealerPlayerId = this.engine.getDealerId();
+    this.eventSeq = this.engine.getEventSeq();
 
     // Players who busted this hand, smallest starting stack first (they finish lower)
     const busted = this.players
@@ -557,6 +560,7 @@ export class GameRoom {
         startingHandNumber: this.handNumber,
         startingDealerPlayerId: this.buttonAnchorId(eligible),
         pauseRunout: this.timing.runoutDelayMs > 0,
+        startingEventSeq: this.eventSeq,
       },
     );
     this.engine.startHand();
@@ -675,6 +679,7 @@ export class GameRoom {
       gameNumber: this.gameNumber,
       roundActions: {},
       handLog: [],
+      events: [],
       showdownHands: {},
       gameOver: this.gameOver ?? undefined,
       playerStats: Object.fromEntries(this.stats),

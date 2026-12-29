@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import type { RoomOptions } from '@poker/shared';
 import { GameEngine } from '../GameEngine';
 
@@ -322,17 +322,16 @@ describe('GameEngine — winner determination & chip conservation', () => {
     const { engine } = makeEngine(3);
     engine.startHand();
 
-    const s0 = state(engine);
-    const potBefore = s0.pots.reduce((s, p) => s + p.amount, 0);
-
-    // Two players fold, third wins
+    // The other two fold to the big blind
     engine.handleAction(currentId(engine), { type: 'FOLD' });
     engine.handleAction(currentId(engine), { type: 'FOLD' });
 
     const s1 = state(engine);
     expect(s1.phase).toBe('showdown');
-    expect(s1.winners).toBeDefined();
-    expect(s1.winners!.length).toBeGreaterThan(0);
+    // Half the big blind comes back uncalled, so the pot is the small blind and its match
+    const bigBlind = s1.players.find(p => p.isBigBlind)!;
+    expect(s1.winners).toEqual([{ playerId: bigBlind.id, playerName: bigBlind.name, amount: 20 }]);
+    expect(bigBlind.chips).toBe(1010);
   });
 
   it('chip conservation: total never changes across an entire hand', () => {

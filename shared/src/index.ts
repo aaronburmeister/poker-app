@@ -1,5 +1,6 @@
 export * from './types';
 export * from './events';
+export * from './gameEvents';
 export * from './HandEvaluator';
 export * from './positions';
 export * from './ranges';

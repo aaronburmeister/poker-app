@@ -197,9 +197,7 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 - [ ] **Chip movement**: bets slide from a seat into the pot, and the pot slides to the winner at showdown.
 - [x] **Pace the all-in runout (5c).** Once nobody can bet, live hands turn face up, then the flop, turn and river come 1.5 seconds apart (`runoutDelayMs`), with one more pause before the result. The room paces it by asking the engine for each street (`continueRunout()`). Folded hands stay hidden until the hand ends.
 - [x] **Win chances during an all-in.** Each live seat shows "Win 82%" in place of ALL IN, updated with every card (`shared/src/strategy/showdownOdds.ts`, worked out in the browser). Exact from the flop on; before it, 20,000 sampled boards, within about 0.7 points, seeded by the cards so everyone sees the same numbers. With side pots it's the chance of winning the main pot. Possible next step: list the outs when one card is to come.
-- [ ] **Turn timer ring** around the active player's seat. It pairs with auto-fold (Phase 1).
 - [ ] **A real 3D flip** with front and back faces. Today only the face rotates in. (The flop's cards now flip one after another, and the turn and river at once.)
-- [ ] **Sound effects** (chips, card snap, check knock), with a mute toggle in Settings. Generate them in the browser (Web Audio), so no audio files are needed, but keep it easy to swap in recordings.
 - [ ] Respect **`prefers-reduced-motion`**.
 - [x] **Hero seat at the bottom (5a).** You sit at the bottom of the oval, next to the action buttons, with the other seats clockwise in dealing order. Seats are spaced evenly around the rim rather than by equal angles, and bets sit between each seat and the pot.
 - [x] **Mobile layout (5a).** Phones, in either orientation, and small windows get a compact layout. Nothing floats over the table:
@@ -229,7 +227,7 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 
 ## Phase 6 — Architecture & tooling
 
-- [ ] **Event stream next to snapshots.** The server only sends full state snapshots, so the client can't tell *what happened* (a bet moved from seat 3, the pot went to seat 5). Send ordered game events (`BET`, `DEAL_FLOP`, `POT_AWARDED`, …) with a sequence number. This is the key enabler for the Phase 5 animations and for hand replays.
+- [x] **Event stream next to snapshots.** Every `GameState` also carries the hand's events so far (`shared/src/gameEvents.ts`): blinds, each action with the chips moved, uncalled bets returned, bets collected, streets, reveals and pots awarded. They're numbered in one run for the life of the room, so a client acts only on numbers it hasn't seen; after a refresh or reconnect it takes the latest as seen. They never contain hole cards. Nothing uses them on screen yet: the Phase 5 animations are next, then hand replays.
 - [ ] **Seedable RNG** in `GameEngine`. The deck is already injectable (`createDeck`) and tests can stack it. A seed would add "replay this hand" and drills. Use `crypto` randomness for real games.
 - [ ] **One engine per game, not per hand.** `GameRoom` still rebuilds `GameEngine` every hand, copying stacks and the button across via `getChipCounts()` / `getDealerId()`. Letting the engine own stacks, the button, and the hand count would remove that hand-off.
 - [x] **The room owns its timers.** Bot turns, auto-play for disconnected players, and the next-hand pause all live in `GameRoom`, which reports changes through `onStateChange` and can `destroy()` itself.
@@ -240,11 +238,20 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 
 ---
 
+## Last — Sound
+
+Left until everything above is done, Phase 6 included.
+
+- [ ] **Sound effects** (chips, card snap, check knock), with a mute toggle in Settings. Generate them in the browser (Web Audio), so no audio files are needed, but keep it easy to swap in recordings.
+
+---
+
 ## Ideas parking lot
 
 Bigger or less certain ideas. Promote them when they feel right.
 
 - **Cash-game mode**: rebuys, sit out / sit in, no blind increases.
+- **Turn timer**: a countdown ring around the active seat, with auto-fold. Dropped for now, since learners should be able to take their time (see Phase 1). If it comes back, make it a lobby option that is off by default.
 - **Spectator mode**, plus a "watch bots play" demo for the home screen.
 - **Table chat and emotes.**
 - **Persistent accounts and stats** across sessions (requires a database; today everything is in memory).

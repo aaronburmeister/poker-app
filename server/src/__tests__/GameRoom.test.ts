@@ -541,3 +541,45 @@ describe('GameRoom — all-in runout', () => {
     expect(board()).toBe(0);
   });
 });
+
+describe('GameRoom — events', () => {
+  it('numbers events in one unbroken run across hands and a rematch', () => {
+    const { room, hostId, guestId } = twoHumans();
+    const seen: number[] = [];
+    let last = 0;
+    // What a client does: act only on events later than the last one it saw
+    room.onStateChange = () => {
+      const { events } = room.getStateForPlayer(guestId);
+      for (const e of events) if (e.seq > last) { seen.push(e.seq); last = e.seq; }
+    };
+    const playGame = () => {
+      room.startGame(hostId);
+      for (let hand = 0; hand < 100 && room.getPhase() !== 'finished'; hand++) {
+        while (!['showdown', 'finished'].includes(room.getPhase())) {
+          const id = currentId(room);
+          try { room.handleAction(id, { type: 'ALL_IN' }); } catch { room.handleAction(id, { type: 'CALL' }); }
+        }
+        vi.advanceTimersByTime(DEFAULT_TIMING.showdownDelayMs);
+      }
+      expect(room.getPhase()).toBe('finished');
+      expect(room.getStateForPlayer(guestId).events).toEqual([]);
+    };
+    playGame();
+    const firstGame = seen.length;
+    room.rematch(hostId);
+    playGame();
+    expect(firstGame).toBeGreaterThan(0);
+    expect(seen.length).toBeGreaterThan(firstGame);
+    expect(seen).toEqual(seen.map((_, i) => i + 1));
+  });
+
+  it('adds no events when something other than the game changes', () => {
+    const { room, hostId, guestId, guestToken } = twoHumans();
+    room.startGame(hostId);
+    const before = room.getStateForPlayer(hostId).events.length;
+    room.setPreferences(hostId, { revealAllHands: true });
+    room.handleDisconnect(guestId, 'guest-sock');
+    room.handleReconnect(guestId, guestToken, 'guest-sock-2');
+    expect(room.getStateForPlayer(hostId).events).toHaveLength(before);
+  });
+});

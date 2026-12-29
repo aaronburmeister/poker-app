@@ -1,3 +1,4 @@
+import type { GameEvent } from './gameEvents';
 import type { Position } from './positions';
 import type { PlayerStats } from './stats';
 
@@ -144,6 +145,8 @@ export interface GameState {
   roundActions: Record<string, LastAction>;
   /** Full action log for the current hand — use at showdown to save history */
   handLog: HandLogEntry[];
+  /** Everything that has happened this hand, in order (empty outside a game). See GameEvent. */
+  events: GameEvent[];
   /**
    * Hands revealed when the hand ended, keyed by playerId: live hands at a contested
    * showdown, plus (with `revealAllHands`) folded hands and uncontested winners.

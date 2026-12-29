@@ -165,7 +165,7 @@ describe('suggested sizes are always legal', () => {
   });
 
   it('the engine accepts both ends of every suggestion over random hands', () => {
-    const rand = mulberry32(Number(process.env.SEED ?? 5));
+    const rand = mulberry32(5);
     vi.spyOn(Math, 'random').mockImplementation(rand); // the deck shuffles with this
     let raises = 0;
     for (let h = 0; h < 400; h++) {

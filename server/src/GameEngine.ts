@@ -558,7 +558,9 @@ export class GameEngine {
 
   private runShowdown(): void {
     this.returnUncalledBet();
-    this.emitBetsCollected(); // when everyone folded: otherwise the street has already ended
+    // When everyone folded, the last bets are still out: otherwise the street has already ended
+    this.emitBetsCollected();
+    this.players.forEach(p => { p.bet = 0; });
     this.contested = this.livePlayers().length >= 2;
     if (this.contested) this.emitHandsRevealed();
     this.phase = 'showdown';

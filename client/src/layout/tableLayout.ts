@@ -17,12 +17,14 @@ export interface SeatSpot {
 }
 
 /**
- * Half the board's width and height, in percent of the table's width and height, with room
- * for a bet chip added. The board is centred on the table.
+ * What bets have to stay clear of, in percent of the table's width and height, with room for
+ * a bet chip added.
  */
-export interface BoardBox {
-  hx: number;
-  hy: number;
+export interface BetLimits {
+  /** The board: half its width, and its top and bottom edges. It isn't always centred: the pot sits below it. */
+  board: { hx: number; top: number; bottom: number };
+  /** Half the width and height of a player's seat (cards and name box) */
+  seat: { hx: number; hy: number };
 }
 
 /** wide: the desktop oval. landscape: a phone on its side. tall: a phone held upright. */
@@ -100,25 +102,43 @@ function evenAngles(count: number, rx: number, ry: number, band: number): number
   return angles;
 }
 
+/** `pull` of the way (0–1) from a seat to the middle of the table */
+function toward(seat: Point, pull: number): Point {
+  return { x: seat.x + (50 - seat.x) * pull, y: seat.y + (50 - seat.y) * pull };
+}
+
 /**
- * A bet that would land on the board moves to just above it (or below, for a seat below
- * the middle), so chips never cover the cards. Side seats level with the board need this.
+ * Where a bet goes: `pull` of the way to the pot, or further if that's still on the player's
+ * own seat. A bet that would land on the board moves to just above it (or below, for a seat
+ * below the middle), so chips never cover the cards. Side seats level with the board need this.
  */
-function clearOfBoard(bet: Point, seat: Point, board: BoardBox | undefined): Point {
-  if (!board || Math.abs(bet.x - 50) >= board.hx || Math.abs(bet.y - 50) >= board.hy) return bet;
-  return { x: bet.x, y: 50 + (seat.y > 50 ? board.hy : -board.hy) };
+function betSpot(seat: Point, pull: number, limits: BetLimits | undefined): Point {
+  if (!limits) return toward(seat, pull);
+  const { board, seat: box } = limits;
+  // How far along the way the bet leaves the seat, through its side or its top or bottom
+  const leaves = Math.min(box.hx / Math.abs(50 - seat.x), box.hy / Math.abs(50 - seat.y));
+  const bet = toward(seat, Math.min(1, Math.max(pull, leaves)));
+  if (Math.abs(bet.x - 50) >= board.hx || bet.y <= board.top || bet.y >= board.bottom) return bet;
+
+  const above = seat.y <= 50;
+  const boardEdge = above ? board.top : board.bottom;
+  const seatEdge = seat.y + (above ? box.hy : -box.hy);
+  const besideSeat = Math.abs(bet.x - seat.x) >= box.hx;
+  const fits = besideSeat || (above ? seatEdge <= boardEdge : seatEdge >= boardEdge);
+  // Not enough room between the two: split the difference
+  return { x: bet.x, y: fits ? boardEdge : (boardEdge + seatEdge) / 2 };
 }
 
 /**
  * @param aspect the felt's width ÷ height, so seats are spaced evenly on screen
- * @param board where the board sits, so bets stay off it (measured; omit if unknown)
+ * @param limits where the board sits and how big seats are, so bets stay off both (measured; omit if unknown)
  */
 export function seatSpots(
   playerCount: number,
   myIndex: number,
   shape: TableShape = 'wide',
   aspect: number = DEFAULT_ASPECT[shape],
-  board?: BoardBox,
+  limits?: BetLimits,
 ): SeatSpot[] {
   const { rx: baseRx, ry } = RADII[shape];
   const betPull = BET_PULL[shape];
@@ -131,11 +151,6 @@ export function seatSpots(
   return Array.from({ length: playerCount }, (_, i) => {
     const angle = angles[(i - offset + playerCount) % playerCount];
     const seat = { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) };
-    const bet = clearOfBoard(
-      { x: seat.x + (cx - seat.x) * betPull, y: seat.y + (cy - seat.y) * betPull },
-      seat,
-      board,
-    );
-    return { seat, bet };
+    return { seat, bet: betSpot(seat, betPull, limits) };
   });
 }

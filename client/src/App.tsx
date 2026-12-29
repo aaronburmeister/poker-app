@@ -19,6 +19,9 @@ export default function App() {
   const [handHistory, setHandHistory] = useState<CompletedHand[]>([]);
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [sessionData, setSessionData] = useState<SessionData | null>(loadSessionData);
+  /** The last event that was already over when we (re)connected; later ones are animated */
+  const [seenSeq, setSeenSeq] = useState(0);
+  const freshConnection = useRef(true);
   const lastSavedHand = useRef<number>(0);
   /** Advice snapshots for your decisions this hand, keyed by hand number and log position */
   const decisions = useRef(new Map<string, DecisionSnapshot>());
@@ -33,6 +36,7 @@ export default function App() {
   useEffect(() => {
     // Every (re)connection — page refresh or dropped network — reclaims our seat if we had one
     function onConnect() {
+      freshConnection.current = true;
       const seat = loadSeat();
       if (!seat) return;
       socket.emit('rejoin_room', seat, result => {
@@ -46,6 +50,10 @@ export default function App() {
 
     socket.on('connect', onConnect);
     socket.on('game_state', state => {
+      if (freshConnection.current) {
+        freshConnection.current = false;
+        setSeenSeq(state.events.at(-1)?.seq ?? 0);
+      }
       // A new seat (another room, or rejoining as someone else) starts a new session
       const seatKey = `${state.roomCode}:${state.myPlayerId}`;
       const forSeat = (s: SessionData | null) => (s && s.seatKey === seatKey ? s : emptySession(seatKey));
@@ -169,6 +177,7 @@ export default function App() {
       ) : (
         <PokerTable
           state={gameState}
+          seenSeq={seenSeq}
           handHistory={handHistory}
           settings={settings}
           onSettingsChange={setSettings}

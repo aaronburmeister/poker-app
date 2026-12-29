@@ -194,11 +194,11 @@ Head-to-head over 4,000 hands, with reads off and then on: TAG vs Maniac went fr
 The card flip, the hero seat, the phone layout and the winning-hand highlight are in. Next:
 
 - [ ] **Dealing animation**: hole cards fly from the dealer to each seat at the start of a hand.
-- [ ] **Chip movement**: bets slide from a seat into the pot, and the pot slides to the winner at showdown.
+- [x] **Chip movement.** Bets slide out from the seat, into the pot when the street ends, and the pot slides to the winner, side pots one after another. `client/src/animation/chipMoves.ts` turns new game events into moves; `useChipMotion.ts` draws them. Nothing replays after a refresh, and it's off when the device asks for reduced motion.
 - [x] **Pace the all-in runout (5c).** Once nobody can bet, live hands turn face up, then the flop, turn and river come 1.5 seconds apart (`runoutDelayMs`), with one more pause before the result. The room paces it by asking the engine for each street (`continueRunout()`). Folded hands stay hidden until the hand ends.
 - [x] **Win chances during an all-in.** Each live seat shows "Win 82%" in place of ALL IN, updated with every card (`shared/src/strategy/showdownOdds.ts`, worked out in the browser). Exact from the flop on; before it, 20,000 sampled boards, within about 0.7 points, seeded by the cards so everyone sees the same numbers. With side pots it's the chance of winning the main pot. Possible next step: list the outs when one card is to come.
 - [ ] **A real 3D flip** with front and back faces. Today only the face rotates in. (The flop's cards now flip one after another, and the turn and river at once.)
-- [ ] Respect **`prefers-reduced-motion`**.
+- [ ] Respect **`prefers-reduced-motion`** everywhere. Chip movement does; the card flip doesn't yet.
 - [x] **Hero seat at the bottom (5a).** You sit at the bottom of the oval, next to the action buttons, with the other seats clockwise in dealing order. Seats are spaced evenly around the rim rather than by equal angles, and bets sit between each seat and the pot.
 - [x] **Mobile layout (5a).** Phones, in either orientation, and small windows get a compact layout. Nothing floats over the table:
   - **Top bar:** Settings, the hand and blinds, and a ☰ menu holding History, Session, Player Stats, Position Guide and Hand Rankings.
@@ -215,6 +215,7 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
   - Upright with 7–9 players, the board narrows (your cards don't) so the side seats fit beside it.
   - Bets that would land on the board move just above or below it (the table measures where the board is). In landscape, bets sit halfway to the pot.
   - Where a neighbour still crowds in, your seat is drawn on top.
+- [x] **Bets stay readable in mid-sized windows.** Where the board sits is measured (the pot below it pushes it up), bets also stay off their own player's seat, and the table keeps a minimum height (`--table-h`). Measured with everyone betting, 2–9 players, at 17 window sizes. Still crowded: short desktop windows around 720×620, where the cards don't shrink.
 - [x] **The table fits the screen with the address bar showing.** The page used the phone's full height (`100vh`, measured with the bar hidden), so it was taller than the screen: it scrolled, the table sat lower with a gap above it, and the action bar was cut off. It now uses the visible height (`100dvh`).
 - [x] Keep Settings between sessions (localStorage) and add a close button to the modal.
 - [x] **Remember the lobby setup** (`client/src/lobbyMemory.ts`). Your name, the table setup (chips, max players, blinds, blind increases, speed) and the bot lineup (names, difficulty and personality setting, saved at Start) are kept in localStorage. Create and Join fill them in, and **+ Add Bot** brings back last game's bots in order ("+ Add Felix") before falling back to the name list. Bots never share a name with anyone at the table.
@@ -227,7 +228,7 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 
 ## Phase 6 — Architecture & tooling
 
-- [x] **Event stream next to snapshots.** Every `GameState` also carries the hand's events so far (`shared/src/gameEvents.ts`): blinds, each action with the chips moved, uncalled bets returned, bets collected, streets, reveals and pots awarded. They're numbered in one run for the life of the room, so a client acts only on numbers it hasn't seen; after a refresh or reconnect it takes the latest as seen. They never contain hole cards. Nothing uses them on screen yet: the Phase 5 animations are next, then hand replays.
+- [x] **Event stream next to snapshots.** Every `GameState` also carries the hand's events so far (`shared/src/gameEvents.ts`): blinds, each action with the chips moved, uncalled bets returned, bets collected, streets, reveals and pots awarded. They're numbered in one run for the life of the room, so a client acts only on numbers it hasn't seen; after a refresh or reconnect it takes the latest as seen. They never contain hole cards. The chip movement uses them; the dealing animation is next, then hand replays.
 - [ ] **Seedable RNG** in `GameEngine`. The deck is already injectable (`createDeck`) and tests can stack it. A seed would add "replay this hand" and drills. Use `crypto` randomness for real games.
 - [ ] **One engine per game, not per hand.** `GameRoom` still rebuilds `GameEngine` every hand, copying stacks and the button across via `getChipCounts()` / `getDealerId()`. Letting the engine own stacks, the button, and the hand count would remove that hand-off.
 - [x] **The room owns its timers.** Bot turns, auto-play for disconnected players, and the next-hand pause all live in `GameRoom`, which reports changes through `onStateChange` and can `destroy()` itself.

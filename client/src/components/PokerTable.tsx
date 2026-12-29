@@ -17,11 +17,14 @@ import { guideFor, type GuideId } from '../learning/positionGuide';
 import { seatLimp } from '../learning/limping';
 import { glowFor, showdownWinnerIds, winningCardKeys } from '../learning/winningCards';
 import { runoutHands, winLabels } from '../learning/winChance';
-import { DEFAULT_ASPECT, seatSpots, type BoardBox } from '../layout/tableLayout';
+import { useChipMotion } from '../animation/useChipMotion';
+import { DEFAULT_ASPECT, seatSpots, type BetLimits } from '../layout/tableLayout';
 import { COMPACT_QUERY, PORTRAIT_QUERY, useMediaQuery } from '../layout/useMediaQuery';
 
 interface Props {
   state: GameState;
+  /** Events up to this number happened before we (re)connected, so they aren't animated */
+  seenSeq: number;
   handHistory: CompletedHand[];
   settings: Settings;
   onSettingsChange: (s: Settings) => void;
@@ -58,13 +61,16 @@ function useAspect(ref: React.RefObject<HTMLElement | null>, fallback: number, l
 /** Room around the board for a bet chip, in pixels */
 const CHIP_MARGIN = { x: 18, y: 10 };
 
-/** Where the board sits on the felt (see BoardBox), kept up to date as either resizes */
-function useBoardBox(
+/** An opponent's seat in pixels: face-down cards and a full name box, with stats and a status line */
+const SEAT_SIZE = { desktop: { w: 124, h: 158 }, compact: { w: 72, h: 88 } };
+
+/** What bets stay clear of (see BetLimits), kept up to date as the table or board resizes */
+function useBetLimits(
   feltRef: React.RefObject<HTMLElement | null>,
   boardRef: React.RefObject<HTMLElement | null>,
-  layout: string,
-): BoardBox | undefined {
-  const [box, setBox] = useState<BoardBox>();
+  layout: 'desktop' | 'compact',
+): BetLimits | undefined {
+  const [limits, setLimits] = useState<BetLimits>();
   useEffect(() => {
     const felt = feltRef.current, board = boardRef.current;
     if (!felt || !board) return;
@@ -73,23 +79,34 @@ function useBoardBox(
       if (!fw || !fh) return;
       // Rounded so small changes don't re-render the table
       const round = (n: number) => Math.round(n * 2) / 2;
-      const hx = round(((board.offsetWidth / 2 + CHIP_MARGIN.x) / fw) * 100);
-      const hy = round(((board.offsetHeight / 2 + CHIP_MARGIN.y) / fh) * 100);
-      setBox(b => (b?.hx === hx && b?.hy === hy ? b : { hx, hy }));
+      const pctX = (px: number) => round((px / fw) * 100), pctY = (px: number) => round((px / fh) * 100);
+      const top = board.getBoundingClientRect().top - felt.getBoundingClientRect().top - felt.clientTop;
+      const seat = SEAT_SIZE[layout];
+      const next: BetLimits = {
+        board: {
+          hx: pctX(board.offsetWidth / 2 + CHIP_MARGIN.x),
+          top: pctY(top - CHIP_MARGIN.y),
+          bottom: pctY(top + board.offsetHeight + CHIP_MARGIN.y),
+        },
+        seat: { hx: pctX(seat.w / 2 + CHIP_MARGIN.x), hy: pctY(seat.h / 2 + CHIP_MARGIN.y) },
+      };
+      setLimits(l => (JSON.stringify(l) === JSON.stringify(next) ? l : next));
     };
     const observer = new ResizeObserver(measure);
     observer.observe(felt);
     observer.observe(board);
+    // The pot and winner lines under the board push it up on a desktop
+    observer.observe(board.parentElement!);
     return () => observer.disconnect();
   }, [feltRef, boardRef, layout]);
-  return box;
+  return limits;
 }
 
 function phaseName(state: GameState): string {
   return state.phase.charAt(0).toUpperCase() + state.phase.slice(1);
 }
 
-export function PokerTable({ state, handHistory, settings, onSettingsChange, session }: Props) {
+export function PokerTable({ state, seenSeq, handHistory, settings, onSettingsChange, session }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState<GuideId | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -109,13 +126,17 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
   const layout = compact ? 'compact' : 'desktop';
   const aspect = useAspect(feltRef, DEFAULT_ASPECT[shape], layout);
   const boardRef = useRef<HTMLDivElement>(null);
-  const boardBox = useBoardBox(feltRef, boardRef, layout);
+  const betLimits = useBetLimits(feltRef, boardRef, layout);
   const myIndex = state.players.findIndex(p => p.id === state.myPlayerId);
-  const spots = seatSpots(state.players.length, myIndex, shape, aspect, boardBox);
+  const spots = seatSpots(state.players.length, myIndex, shape, aspect, betLimits);
   // Drawn from the top of the screen down: where seats crowd, a player's cards then cover the
   // bottom of the name box above, rather than that box covering their cards
   const drawOrder = spots.map((_, i) => i).sort((a, b) => spots[a].seat.y - spots[b].seat.y);
   const pot = totalPot(state);
+
+  const chipLayerRef = useRef<HTMLDivElement>(null);
+  useChipMotion(state, seenSeq, feltRef, chipLayerRef, id =>
+    (compact && id === state.myPlayerId ? null : spots[state.players.findIndex(p => p.id === id)].bet));
 
   const headsUp = state.players.length === 2;
   const me = state.players[myIndex];
@@ -190,6 +211,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
       {drawOrder.map(i => [state.players[i], i] as const).map(([player, i]) => (
         <div
           key={player.id}
+          data-seat={player.id}
           // Left-hand seats put their badge on the left, out toward the rim
           className={[
             'seat-wrapper',
@@ -219,12 +241,14 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
       {state.players.map((player, i) => player.bet > 0 && !(compact && player.id === state.myPlayerId) && (
         <div
           key={player.id}
+          data-bet={player.id}
           className="player-bet"
           style={{ left: `${spots[i].bet.x}%`, top: `${spots[i].bet.y}%` }}
         >
           {fmtChips(player.bet)}
         </div>
       ))}
+      <div className="chip-layer" ref={chipLayerRef} aria-hidden="true" />
     </div>
   );
 

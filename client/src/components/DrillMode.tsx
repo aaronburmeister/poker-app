@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { REFERENCE_RANGES, rangeFraction } from '@poker/shared';
+import { shortcutKey } from '../shortcutKey';
 import { CardComponent } from './CardComponent';
 import { RangeChart } from './RangeChart';
 import {
@@ -43,8 +44,8 @@ export function DrillMode({ onExit }: Props) {
   // Keyboard: R / C / F to answer, Enter or Space for the next drill
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      const key = e.key.toLowerCase();
+      const key = shortcutKey(e);
+      if (!key) return;
       if (!answer && ANSWER_KEY[key]) answerWith(ANSWER_KEY[key]);
       else if (answer && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); deal(type); }
     }
@@ -126,7 +127,7 @@ export function DrillMode({ onExit }: Props) {
               disabled={answer !== null}
               onClick={() => answerWith(o)}
             >
-              {ANSWER_LABEL[o]} <span className="drill-key">{o[0]}</span>
+              {ANSWER_LABEL[o]} <span className="key-hint">{o[0]}</span>
             </button>
           ))}
         </div>
@@ -148,7 +149,7 @@ export function DrillMode({ onExit }: Props) {
             </div>
           )}
           <button className="btn btn-primary drill-next" onClick={() => deal(type)} autoFocus>
-            Next drill <span className="drill-key">Enter</span>
+            Next drill <span className="key-hint">Enter</span>
           </button>
         </div>
       )}

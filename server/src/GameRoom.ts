@@ -6,6 +6,7 @@ import type {
 import { addStats, DEAL_MS, DEFAULT_BOT_DIFFICULTY, EMPTY_STATS, riverLuck, tallyHand } from '@poker/shared';
 import { GameEngine } from './GameEngine';
 import { BotPlayer } from './BotPlayer';
+import { secureRandom } from './random';
 
 interface RoomPlayer {
   id: string;
@@ -64,7 +65,7 @@ export const DEFAULT_TIMING: RoomTiming = {
 const ALL_PERSONALITY_IDS: BotPersonalityId[] = ['nit', 'calling_station', 'tag', 'lag', 'maniac'];
 
 function randomPersonality(): BotPersonalityId {
-  return ALL_PERSONALITY_IDS[Math.floor(Math.random() * ALL_PERSONALITY_IDS.length)];
+  return ALL_PERSONALITY_IDS[Math.floor(secureRandom() * ALL_PERSONALITY_IDS.length)];
 }
 
 const BOT_NAMES = [
@@ -283,6 +284,11 @@ export class GameRoom {
 
   hasConnectedHumans(): boolean {
     return this.players.some(p => !p.isBot && p.socketId !== null);
+  }
+
+  /** Whether anyone holds a seat, connected or not. Without that, nobody can come back to the room. */
+  hasHumans(): boolean {
+    return this.players.some(p => !p.isBot);
   }
 
   // ─── Game control ─────────────────────────────────────────────────────────

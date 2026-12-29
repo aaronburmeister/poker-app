@@ -3,6 +3,7 @@ import type { BotDifficulty, BotPersonalityId, RoomOptions } from '@poker/shared
 import { addStats, EMPTY_STATS, readStyle, tallyHand, type PlayerStats } from '@poker/shared';
 import { GameEngine } from '../GameEngine';
 import { BotPlayer } from '../BotPlayer';
+import { Deck } from '../Deck';
 
 /**
  * Bot style harness: let the bots play each other, then check that the opponent HUD
@@ -45,7 +46,7 @@ function simulate(
     const engine = new GameEngine(
       ids.map((id, i) => ({ id, name: id, chips: 1000, isBot: true, seatIndex: i, isConnected: true })),
       OPTS,
-      { startingDealerPlayerId: dealer },
+      { startingDealerPlayerId: dealer, createDeck: () => new Deck(Math.random) },
     );
     engine.startHand();
     for (let guard = 0; guard < 200 && engine.getCurrentPlayerId(); guard++) {

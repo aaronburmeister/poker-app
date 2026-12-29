@@ -1,4 +1,5 @@
 import type { Card, Rank, Suit } from '@poker/shared';
+import { secureRandom } from './random';
 
 const RANKS: Rank[] = ['2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K', 'A'];
 const SUITS: Suit[] = ['hearts', 'diamonds', 'clubs', 'spades'];
@@ -9,7 +10,8 @@ export class Deck {
   /** Dealt from the end (pop) */
   private cards: Card[];
 
-  constructor() {
+  /** `random` returns numbers from 0 up to 1, like Math.random; tests pass a seeded one */
+  constructor(private readonly random: () => number = secureRandom) {
     this.cards = [];
     for (const suit of SUITS) {
       for (const rank of RANKS) {
@@ -23,8 +25,8 @@ export class Deck {
    * A deck that deals `top` first, in order, followed by the remaining cards shuffled.
    * Used by tests to set up exact hands and boards.
    */
-  static withTopCards(top: Card[]): Deck {
-    const deck = new Deck();
+  static withTopCards(top: Card[], random?: () => number): Deck {
+    const deck = new Deck(random);
     const topKeys = new Set(top.map(cardKey));
     if (topKeys.size !== top.length) throw new Error('Duplicate card in stacked deck');
     const rest = deck.cards.filter(c => !topKeys.has(cardKey(c)));
@@ -34,7 +36,7 @@ export class Deck {
 
   private shuffle(): void {
     for (let i = this.cards.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(this.random() * (i + 1));
       [this.cards[i], this.cards[j]] = [this.cards[j], this.cards[i]];
     }
   }

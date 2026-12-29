@@ -1,10 +1,11 @@
 import type { RoomOptions, SeatCredentials } from '@poker/shared';
 import { GameRoom, type RoomTiming } from './GameRoom';
+import { secureRandom } from './random';
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
-  for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 6; i++) code += chars[Math.floor(secureRandom() * chars.length)];
   return code;
 }
 
@@ -18,6 +19,8 @@ export interface RoomManagerOptions {
   onRoomChange?: (roomCode: string) => void;
   /** How long a room with no connected humans survives, paused, for someone to come back */
   emptyRoomTtlMs?: number;
+  /** The most rooms at once, so nobody can fill the server's memory with them */
+  maxRooms?: number;
   roomTiming?: Partial<RoomTiming>;
 }
 
@@ -28,6 +31,8 @@ export interface RoomManagerOptions {
  */
 export const DEFAULT_EMPTY_ROOM_TTL_MS = 15 * 60_000;
 
+export const DEFAULT_MAX_ROOMS = 200;
+
 export class RoomManager {
   private rooms = new Map<string, GameRoom>();
   /** socketId → the seat that socket occupies */
@@ -35,16 +40,19 @@ export class RoomManager {
   private cleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly onRoomChange: (roomCode: string) => void;
   private readonly emptyRoomTtlMs: number;
+  private readonly maxRooms: number;
   private readonly roomTiming: Partial<RoomTiming>;
 
   constructor(opts: RoomManagerOptions = {}) {
     this.onRoomChange = opts.onRoomChange ?? (() => {});
     this.emptyRoomTtlMs = opts.emptyRoomTtlMs ?? DEFAULT_EMPTY_ROOM_TTL_MS;
+    this.maxRooms = opts.maxRooms ?? DEFAULT_MAX_ROOMS;
     this.roomTiming = opts.roomTiming ?? {};
   }
 
   createRoom(socketId: string, playerName: string, options: RoomOptions): SeatCredentials {
     this.leaveCurrentSeat(socketId);
+    this.makeSpace();
 
     let roomCode: string;
     do { roomCode = generateRoomCode(); } while (this.rooms.has(roomCode));
@@ -137,13 +145,26 @@ export class RoomManager {
     const code = room.roomCode;
     if (room.hasConnectedHumans() || this.cleanupTimers.has(code)) return;
     this.cleanupTimers.set(code, setTimeout(() => {
-      this.cleanupTimers.delete(code);
-      const current = this.rooms.get(code);
-      if (current && !current.hasConnectedHumans()) {
-        current.destroy();
-        this.rooms.delete(code);
-      }
+      if (!room.hasConnectedHumans()) this.deleteRoom(room);
+      else this.cleanupTimers.delete(code);
     }, this.emptyRoomTtlMs));
+  }
+
+  /**
+   * With the server full, the oldest room that everyone has left makes way. Rooms someone
+   * could still come back to are never dropped for a new one.
+   */
+  private makeSpace(): void {
+    if (this.rooms.size < this.maxRooms) return;
+    const abandoned = [...this.rooms.values()].find(room => !room.hasHumans());
+    if (!abandoned) throw new Error('The server is full right now. Please try again in a few minutes.');
+    this.deleteRoom(abandoned);
+  }
+
+  private deleteRoom(room: GameRoom): void {
+    this.cancelCleanup(room.roomCode);
+    room.destroy();
+    this.rooms.delete(room.roomCode);
   }
 
   /** Someone is back: the next time the room empties, it gets the full grace period again */

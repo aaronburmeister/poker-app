@@ -44,7 +44,7 @@ function play(holes: string[], board: string, script: [string, Act][], init: { c
   const engine = new GameEngine(
     ids.map((id, i) => ({ id, name: id, chips: init.chips ?? 1000, isBot: true, seatIndex: i, isConnected: true })),
     OPTS,
-    { createDeck: () => Deck.withTopCards(top), startingHandNumber: init.hand },
+    { createDeck: () => Deck.withTopCards(top, Math.random), startingHandNumber: init.hand },
   );
   engine.startHand();
   for (const [id, act] of script) {
@@ -234,6 +234,7 @@ describe('raising wars', () => {
     for (let h = 0; h < 150; h++) {
       const engine = new GameEngine(
         ids.map((id, i) => ({ id, name: id, chips: 1000, isBot: true, seatIndex: i, isConnected: true })), OPTS,
+        { createDeck: () => new Deck(Math.random) },
       );
       engine.startHand();
       for (let guard = 0; guard < 300 && engine.getCurrentPlayerId(); guard++) {

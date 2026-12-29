@@ -9,7 +9,7 @@ import { scoreHand } from './fastEval';
  */
 
 const SUITS: Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
-const FULL_DECK: Card[] = RANKS_HIGH_TO_LOW.flatMap(rank => SUITS.map(suit => ({ rank, suit })));
+export const FULL_DECK: Card[] = RANKS_HIGH_TO_LOW.flatMap(rank => SUITS.map(suit => ({ rank, suit })));
 
 export const cardId = (c: Card) => `${c.rank}${c.suit[0]}`;
 

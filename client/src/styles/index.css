@@ -483,6 +483,13 @@ body {
   text-transform: uppercase;
 }
 
+.player-win-chance {
+  font-size: 0.8rem;
+  color: #fff;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 .player-action-label {
   font-size: 0.65rem;
   color: #86efac;
@@ -1662,6 +1669,7 @@ body {
 .table-container--compact .player-chips { font-size: 0.7rem; }
 .table-container--compact .player-status,
 .table-container--compact .player-action-label { font-size: 0.6rem; white-space: nowrap; }
+.table-container--compact .player-win-chance { font-size: 0.75rem; }
 .table-container--compact .player-hud { font-size: 0.58rem; padding: 0 4px; }
 .table-container--compact .position-badge {
   min-width: 20px; height: 20px; padding: 0 4px; font-size: 0.55rem;

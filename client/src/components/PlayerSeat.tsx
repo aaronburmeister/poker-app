@@ -19,6 +19,8 @@ interface Props {
   onOpenStats?: () => void;
   /** Your bet, shown just right of your name box (phones) */
   sideBet?: number;
+  /** Chance of winning, shown in place of ALL IN while the board runs out */
+  winLabel?: string;
   /** Showdown highlight for each hole card */
   glowFor?: (card: Card | null) => CardGlow;
 }
@@ -61,7 +63,7 @@ function formatActionLabel(action: LastAction, limp?: LimpKind | null): string {
   }
 }
 
-export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, limp, headsUp, stats, onOpenStats, sideBet, glowFor }: Props) {
+export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, limp, headsUp, stats, onOpenStats, sideBet, winLabel, glowFor }: Props) {
   const isFolded = player.status === 'folded';
   const isAllIn = player.status === 'all-in';
   const isOut = player.status === 'sitting-out';
@@ -123,7 +125,9 @@ export function PlayerSeat({ player, isCurrentTurn, isSelf, lastAction, limp, he
         </div>
         <div className="player-chips">{fmtChips(player.chips)}</div>
         {stats && stats.hands > 0 && <StatsHud stats={stats} onOpen={onOpenStats} />}
-        {statusLabel && <div className="player-status">{statusLabel}</div>}
+        {winLabel
+          ? <div className="player-win-chance">{winLabel}</div>
+          : statusLabel && <div className="player-status">{statusLabel}</div>}
         {actionLabel && <div className="player-action-label">{actionLabel}</div>}
       </div>
     </div>

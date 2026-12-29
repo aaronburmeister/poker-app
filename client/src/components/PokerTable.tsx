@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameState } from '@poker/shared';
 import { handKey } from '@poker/shared';
 import { CardComponent } from './CardComponent';
@@ -16,6 +16,7 @@ import type { SessionData } from '../learning/sessionSummary';
 import { guideFor, type GuideId } from '../learning/positionGuide';
 import { seatLimp } from '../learning/limping';
 import { glowFor, showdownWinnerIds, winningCardKeys } from '../learning/winningCards';
+import { runoutHands, winLabels } from '../learning/winChance';
 import { DEFAULT_ASPECT, seatSpots, type BoardBox } from '../layout/tableLayout';
 import { COMPACT_QUERY, PORTRAIT_QUERY, useMediaQuery } from '../layout/useMediaQuery';
 
@@ -122,6 +123,15 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
   const myCards = me?.cards.filter(c => c !== null) ?? [];
   const myHand = myCards.length === 2 ? handKey(myCards) : null;
 
+  // Everyone all-in: each live seat shows its chance of winning. Worked out once per street.
+  const liveHands = runoutHands(state);
+  const runoutKey = liveHands && JSON.stringify([liveHands, state.communityCards]);
+  const winChances = useMemo(
+    () => (liveHands ? winLabels(liveHands, state.communityCards) : {}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [runoutKey],
+  );
+
   /** Close the phone menu and open one of the panels it lists */
   function fromMenu(open: () => void) {
     setMenuOpen(false);
@@ -198,6 +208,7 @@ export function PokerTable({ state, handHistory, settings, onSettingsChange, ses
             stats={settings.showStats ? state.playerStats?.[player.id] : undefined}
             onOpenStats={() => setStatsOpen(true)}
             sideBet={compact && player.id === state.myPlayerId && player.bet > 0 ? player.bet : undefined}
+            winLabel={winChances[player.id]}
             glowFor={card => glowFor(card, winKeys, winnerIds.has(player.id))}
           />
         </div>

@@ -11,6 +11,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Some tests simulate thousands of hands, which takes longer on GitHub's machines
+    testTimeout: 30_000,
     include: [
       'server/src/__tests__/**/*.test.ts',
       'shared/src/__tests__/**/*.test.ts',

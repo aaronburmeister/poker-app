@@ -77,7 +77,11 @@ This starts both the server (port 3001) and the client (port 5173) concurrently.
 ```bash
 npm test          # run once
 npm run test:watch  # watch mode
+npm run lint      # look for likely mistakes
+npm run typecheck # check types
 ```
+
+On every pull request, GitHub runs the tests, lint and type checks, builds the app, and checks that the server starts.
 
 ## How to Play
 

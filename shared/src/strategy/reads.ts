@@ -61,7 +61,7 @@ export function readHand(state: GameState, models: Map<string, OpponentModel> = 
     const amount = e.amount ?? 0;
     const already = streetPut.get(id) ?? 0;
 
-    let kind: 'raise' | 'call' | null = null;
+    let kind: 'raise' | 'call';
     switch (e.actionText) {
       case 'posts small blind':
       case 'posts big blind':

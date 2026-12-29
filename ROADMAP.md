@@ -234,7 +234,7 @@ The card flip, the hero seat, the phone layout and the winning-hand highlight ar
 - [x] **The room owns its timers.** Bot turns, auto-play for disconnected players, and the next-hand pause all live in `GameRoom`, which reports changes through `onStateChange` and can `destroy()` itself.
 - [ ] **Shared poker-logic module.** The Odds Assistant's logic is now a pure module (`client/src/learning/advisor.ts`, `analyzeSpot()`), out of the React component. The bots' simulation, hand ranking and range reading are now in `shared/src/strategy/`, used by both. Next: merge the duplicate `RANK_VALUE` tables and preflop strength tiers.
 - [x] **Validation** for every client → server message (hand-written parsers in `server/src/validation.ts`; consider zod in `shared/` if the protocol grows).
-- [ ] **ESLint** with `eslint-plugin-react-hooks`, plus **CI** (GitHub Actions) running tests and typechecks on every PR.
+- [x] **ESLint** with `eslint-plugin-react-hooks` (`eslint.config.mjs`), plus **CI** (`.github/workflows/checks.yml`): lint, types, tests, the build, and a check that the server starts, on every PR and on main.
 - [ ] Small duplicates: `fmtChips` in four files, `SUIT_SYMBOL` in two.
 
 ---

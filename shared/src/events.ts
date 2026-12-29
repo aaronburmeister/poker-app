@@ -70,7 +70,7 @@ export interface ServerToClientEvents {
   error: (message: string) => void;
 }
 
-export interface InterServerEvents {}
+export type InterServerEvents = Record<string, never>;
 
 export interface SocketData {
   playerId: string;

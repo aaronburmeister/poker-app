@@ -26,6 +26,11 @@ export interface EngineInit {
   startingDealerPlayerId?: string;
   /** Override the deck, e.g. to stack it in tests */
   createDeck?: () => Deck;
+  /**
+   * Stop before each street of an all-in runout, so the caller can pace it with
+   * continueRunout(). Off by default: the board runs out at once.
+   */
+  pauseRunout?: boolean;
 }
 
 export interface ViewOptions {
@@ -46,6 +51,8 @@ export class GameEngine {
   private bigBlindIndex: number;
   private currentPlayerIndex: number;
   private playersToAct: Set<string>;
+  private readonly pauseRunout: boolean;
+  private runout: boolean;
   private currentBet: number;
   /** Size of the last *full* raise this street — the minimum raise increment */
   private lastRaiseSize: number;
@@ -91,6 +98,8 @@ export class GameEngine {
     this.bigBlindIndex = 0;
     this.currentPlayerIndex = 0;
     this.playersToAct = new Set();
+    this.pauseRunout = init.pauseRunout ?? false;
+    this.runout = false;
     this.currentBet = 0;
     this.lastRaiseSize = options.bigBlind;
     this.lastActedAtBet = new Map();
@@ -118,6 +127,7 @@ export class GameEngine {
     this.handNumber++;
     this.deck = this.createDeck();
     this.communityCards = [];
+    this.runout = false;
     this.winners = undefined;
     this.lastAction = undefined;
     this.roundActions = new Map();
@@ -195,7 +205,7 @@ export class GameEngine {
   }
 
   handleAction(playerId: string, action: PlayerAction): void {
-    if (!BETTING_PHASES.has(this.phase)) {
+    if (!BETTING_PHASES.has(this.phase) || this.runout) {
       throw new Error('No action allowed in current phase');
     }
     const player = this.players.find(p => p.id === playerId);
@@ -236,9 +246,10 @@ export class GameEngine {
       currentBet: this.currentBet,
       minRaise: this.currentBet + this.lastRaiseSize,
       myPlayerId: viewerId,
-      isMyTurn: BETTING_PHASES.has(this.phase)
+      isMyTurn: BETTING_PHASES.has(this.phase) && !this.runout
         && this.players[this.currentPlayerIndex]?.id === viewerId,
       canRaise: viewer !== undefined && viewer.status === 'active' && this.canRaise(viewer),
+      runout: this.runout,
       winners: this.winners,
       handNumber: this.handNumber,
       gameNumber: 0, // set by the room
@@ -248,6 +259,22 @@ export class GameEngine {
       showdownHands: this.visibleShowdownHands(revealAll),
       eliminatedThisHand: this.eliminatedThisHand,
     };
+  }
+
+  /** The rest of the board is being dealt; call continueRunout() for each street */
+  isRunningOut(): boolean { return this.runout; }
+
+  /** Deal the next street of a runout, or show down once the board is complete */
+  continueRunout(): void {
+    if (!this.runout) return;
+    if (this.phase === 'river') {
+      this.runout = false;
+      this.runShowdown();
+      return;
+    }
+    this.dealNextStreet();
+    // Nobody acts on this street, so mark it: hand history then shows the full board
+    this.handLog.push({ street: this.phase, playerName: '', actionText: '', isStreetMarker: true });
   }
 
   setPlayerConnected(playerId: string, connected: boolean): void {
@@ -260,7 +287,7 @@ export class GameEngine {
   getDealerId(): string | null { return this.players[this.dealerIndex]?.id ?? null; }
 
   getCurrentPlayerId(): string | null {
-    if (!BETTING_PHASES.has(this.phase)) return null;
+    if (!BETTING_PHASES.has(this.phase) || this.runout) return null;
     return this.players[this.currentPlayerIndex]?.id ?? null;
   }
 
@@ -459,46 +486,26 @@ export class GameEngine {
       return;
     }
 
+    // At most one player can still bet (everyone else is all-in): deal out the board
+    if (this.activePlayers().length <= 1) {
+      this.runout = true;
+      this.playersToAct = new Set();
+      if (!this.pauseRunout) while (this.runout) this.continueRunout();
+      return;
+    }
+
+    this.dealNextStreet();
+    this.playersToAct = new Set(this.activePlayers().map(p => p.id));
+    this.currentPlayerIndex = this.nextToActFrom((this.dealerIndex + 1) % this.players.length);
+  }
+
+  private dealNextStreet(): void {
     const nextPhase: Record<string, GamePhase> = {
       preflop: 'flop', flop: 'turn', turn: 'river',
     };
     this.phase = nextPhase[this.phase] as GamePhase;
-
-    if (this.phase === 'flop') {
-      this.communityCards.push(this.deck.deal(), this.deck.deal(), this.deck.deal());
-    } else {
-      this.communityCards.push(this.deck.deal());
-    }
-
-    // If ≤1 active player (everyone else all-in), run out the board and log each street
-    // so history shows the full board rather than jumping straight to showdown.
-    if (this.activePlayers().length <= 1) {
-      const hasFlop  = this.handLog.some(e => e.street === 'flop');
-      const hasTurn  = this.handLog.some(e => e.street === 'turn');
-      const hasRiver = this.handLog.some(e => e.street === 'river');
-
-      if (!hasFlop) {
-        this.handLog.push({ street: 'flop',  playerName: '', actionText: '', isStreetMarker: true });
-      }
-      if (this.communityCards.length < 4) {
-        this.communityCards.push(this.deck.deal());
-      }
-      if (!hasTurn) {
-        this.handLog.push({ street: 'turn',  playerName: '', actionText: '', isStreetMarker: true });
-      }
-      if (this.communityCards.length < 5) {
-        this.communityCards.push(this.deck.deal());
-      }
-      if (!hasRiver) {
-        this.handLog.push({ street: 'river', playerName: '', actionText: '', isStreetMarker: true });
-      }
-
-      this.runShowdown();
-      return;
-    }
-
-    this.playersToAct = new Set(this.activePlayers().map(p => p.id));
-    this.currentPlayerIndex = this.nextToActFrom((this.dealerIndex + 1) % this.players.length);
+    const cards = this.phase === 'flop' ? 3 : 1;
+    for (let i = 0; i < cards; i++) this.communityCards.push(this.deck.deal());
   }
 
   private runShowdown(): void {
@@ -710,8 +717,11 @@ export class GameEngine {
   }
 
   private toPlayerState(p: InternalPlayer, idx: number, viewerId: string, revealAll: boolean): PlayerState {
-    const revealed = this.phase === 'showdown' && p.holeCards.length >= 2 && (
-      revealAll || (this.contested && p.status !== 'folded' && p.status !== 'sitting-out')
+    const live = p.status !== 'folded' && p.status !== 'sitting-out';
+    // Once nobody can bet, live hands go face up for the rest of the board, as in a
+    // tournament. Folded hands wait until the hand is over.
+    const revealed = p.holeCards.length >= 2 && (
+      this.phase === 'showdown' ? revealAll || (this.contested && live) : this.runout && live
     );
     return {
       id: p.id,

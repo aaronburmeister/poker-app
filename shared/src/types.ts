@@ -127,6 +127,11 @@ export interface GameState {
    * than a full raise didn't reopen the betting for them — they can only call or fold.
    */
   canRaise: boolean;
+  /**
+   * Everyone left is all-in (or has nobody to bet against), so the rest of the board is
+   * being dealt one street at a time. Nobody can act, and live hands are face up.
+   */
+  runout?: boolean;
   winners?: WinnerInfo[];
   handNumber: number;
   /**

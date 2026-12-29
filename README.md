@@ -112,7 +112,7 @@ At the table, open **Settings** (⚙):
 - **Player Stats** (bottom-right or the ☰ menu, or click a seat's stats): each player's VPIP, PFR, aggression and showdown rate over the session, with a guide to reading a player's style from them and how to play against each style. During play you make the reads yourself. The game-over screen shows the app's read on everyone, next to each bot's actual label. Stats carry over through rematches. Can be turned off in Settings.
 - **Session summary** (the **Session** button, and the game-over screen): your compliance score (how often you matched the Odds Assistant), win rate in big blinds per 100 hands, hands and games won, and how you do when you follow the advice versus when you don't. Plus a title for your session, from *The Professor* to *Lucker Dog*.
 - **Hand review**: open a hand in **History** to see your hole cards, your seat, and each of your decisions next to what the Odds Assistant would have done, and why. This works even with the Odds Assistant switched off.
-- **Reveal all hands** shows every player's cards when a hand ends, including folded hands, so you can see what your opponents were playing. This is on by default; turn it off for standard poker rules.
+- **Reveal all hands** shows every player's cards when a hand ends, including folded hands, so you can see what your opponents were playing. This is off by default, as in a real game.
 
 Cards are dealt out from the dealer one at a time, and chips slide from each seat to its bet, into the pot at the end of a street, and to the winner. If your device is set to reduce motion, everything appears in place instead.
 

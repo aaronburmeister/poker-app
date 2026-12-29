@@ -68,24 +68,43 @@ describe('seatSpots', () => {
   });
 
   it.each([7, 8, 9])('keeps every bet off the board (%i players, upright)', n => {
-    const board = { hx: 32, hy: 9 };
+    const board = { hx: 32, top: 41, bottom: 59 };
     for (let me = 0; me < n; me++) {
-      for (const { seat, bet } of seatSpots(n, me, 'tall', 0.72, board)) {
-        const onBoard = Math.abs(bet.x - 50) < board.hx && Math.abs(bet.y - 50) < board.hy;
+      for (const { seat, bet } of seatSpots(n, me, 'tall', 0.72, { board, seat: { hx: 12, hy: 8 } })) {
+        const onBoard = Math.abs(bet.x - 50) < board.hx && bet.y > board.top && bet.y < board.bottom;
         expect(onBoard).toBe(false);
         // A moved bet goes to the side of the board its seat is on
-        if (Math.abs(bet.y - 50) === board.hy) expect(Math.sign(bet.y - 50)).toBe(seat.y > 50 ? 1 : -1);
+        if (bet.y === board.top) expect(seat.y).toBeLessThanOrEqual(50);
+        if (bet.y === board.bottom) expect(seat.y).toBeGreaterThan(50);
       }
     }
   });
 
   it('only moves the bets that would land on the board', () => {
     const plain = seatSpots(9, 0, 'tall', 0.72);
-    const kept = seatSpots(9, 0, 'tall', 0.72, { hx: 32, hy: 9 });
+    const kept = seatSpots(9, 0, 'tall', 0.72, { board: { hx: 32, top: 41, bottom: 59 }, seat: { hx: 12, hy: 8 } });
     const moved = kept.filter((s, i) => s.bet.y !== plain[i].bet.y);
     expect(moved.length).toBeGreaterThan(0);
     expect(moved.length).toBeLessThan(9);
     kept.forEach((s, i) => expect(s.seat).toEqual(plain[i].seat));
+  });
+
+  it('keeps a bet off its own seat, and off a board that sits above the middle', () => {
+    // A 786×590 desktop table: a narrow window, with the pot under the board
+    const limits = { board: { hx: 24, top: 38, bottom: 56 }, seat: { hx: 10, hy: 15 } };
+    for (let n = 2; n <= 9; n++) {
+      for (const { seat, bet } of seatSpots(n, 0, 'wide', 1.33, limits)) {
+        const onSeat = Math.abs(bet.x - seat.x) < limits.seat.hx - 1e-9 && Math.abs(bet.y - seat.y) < limits.seat.hy - 1e-9;
+        const onBoard = Math.abs(bet.x - 50) < limits.board.hx && bet.y > limits.board.top && bet.y < limits.board.bottom;
+        expect({ n, onSeat, onBoard }).toEqual({ n, onSeat: false, onBoard: false });
+      }
+    }
+  });
+
+  it('splits the difference when a bet has no room between its seat and the board', () => {
+    const limits = { board: { hx: 24, top: 30, bottom: 60 }, seat: { hx: 10, hy: 22 } };
+    const { seat, bet } = seatSpots(2, 0, 'wide', 1.8, limits)[1];
+    expect(bet.y).toBeCloseTo((seat.y + 22 + 30) / 2);
   });
 
   it.each([4, 5, 6, 7, 8, 9])('spreads seats to the edge of a landscape phone (%i players)', n => {

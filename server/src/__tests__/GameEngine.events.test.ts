@@ -143,8 +143,8 @@ describe('game events', () => {
         const r = replay(startChips, s.events);
         expect(r.board).toEqual(s.communityCards);
         expect(r.chips).toEqual(e.getChipCounts());
-        if (s.phase === 'showdown') { expect(r.pot).toBe(0); break; }
         for (const p of s.players) expect(r.bets[p.id] ?? 0).toBe(p.bet);
+        if (s.phase === 'showdown') { expect(r.pot).toBe(0); break; }
         expect(r.pot + s.players.reduce((t, p) => t + p.bet, 0)).toBe(s.pots.reduce((t, p) => t + p.amount, 0));
         if (e.isRunningOut()) { e.continueRunout(); continue; }
         const id = e.getCurrentPlayerId()!;

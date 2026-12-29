@@ -350,11 +350,17 @@ body {
   position: relative;
   width: min(1060px, 96vw);
   aspect-ratio: 5 / 2.8;
+  /* Seats and cards don't shrink on a desktop, so in a narrower window the table stays tall
+     enough to keep them off the board (--table-h) where that fits the window */
+  --table-h: 460px;
+  min-height: min(var(--table-h), 100vh - 230px);
   background: var(--felt);
   border-radius: 50%;
   border: 10px solid var(--felt-rim);
   box-shadow: 0 0 40px rgba(0,0,0,0.7), inset 0 0 60px rgba(0,0,0,0.2);
 }
+
+.felt-table--crowded { --table-h: 594px; }
 
 /* ── Board centre ────────────────────────────────────────────────────────── */
 .board-center {
@@ -509,6 +515,9 @@ body {
   border-radius: 10px;
   white-space: nowrap;
 }
+
+/* Chips on the move (animation/useChipMotion.ts), above everything on the felt */
+.chip-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 
 /* Seat position: BTN looks like a dealer button, blinds are gold, other seats muted.
    At the bottom of the cards: their top corners hold the rank and suit. */
@@ -1615,6 +1624,7 @@ body {
   padding: 26px 34px 34px;
 }
 .table-container--compact .felt-table {
+  min-height: 0;
   height: 100%;
   width: auto;
   max-width: 100%;
@@ -1676,8 +1686,6 @@ body {
 }
 .table-container--compact .player-info > .position-badge { top: 50%; right: auto; left: -5px; }
 .table-container--compact .player-bet { font-size: 0.68rem; padding: 1px 6px; z-index: 5; }
-/* Once hands are shown, cards matter more than the last bets */
-.table-container--compact .felt-table--showdown > .player-bet { z-index: 2; }
 
 /* Board centre: the cards stay centred and the pot and winner lines grow downward, so a
    showdown doesn't push the board into the upper seats. Above the seats, so the winner

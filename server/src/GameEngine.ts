@@ -272,6 +272,9 @@ export class GameEngine {
     };
   }
 
+  /** The hand has been dealt and nobody has acted yet */
+  isJustDealt(): boolean { return this.events.at(-1)?.type === 'HOLE_CARDS_DEALT'; }
+
   /** The rest of the board is being dealt; call continueRunout() for each street */
   isRunningOut(): boolean { return this.runout; }
 

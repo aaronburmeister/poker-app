@@ -1,11 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { Card, Rank } from '@poker/shared';
+import { flipCard } from '../animation/flipCard';
 import type { CardGlow } from '../learning/winningCards';
 
 interface Props {
   card: Card | null;
   faceDown?: boolean;
   small?: boolean;
+  /** How long to wait before turning over, in milliseconds */
   animDelay?: number;
   /** At showdown: part of the winning five, or a card that didn't play */
   glow?: CardGlow;
@@ -25,18 +27,18 @@ function displayRank(rank: Rank): string {
 }
 
 export function CardComponent({ card, faceDown, small, animDelay = 0, glow }: Props) {
-  const [flipping, setFlipping] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
   const prevFaceDown = useRef(faceDown);
 
   useLayoutEffect(() => {
-    if (prevFaceDown.current && !faceDown) {
-      setFlipping(true);
-    }
+    if (prevFaceDown.current && !faceDown && ref.current) flipCard(ref.current, animDelay);
     prevFaceDown.current = faceDown;
+    // The delay only matters at the moment the card turns
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [faceDown]);
 
   if (!card || faceDown) {
-    return <div className={`card card-back ${small ? 'card-small' : ''}`} />;
+    return <div ref={ref} className={`card card-back ${small ? 'card-small' : ''}`} />;
   }
 
   const red = RED_SUITS.has(card.suit);
@@ -45,9 +47,8 @@ export function CardComponent({ card, faceDown, small, animDelay = 0, glow }: Pr
 
   return (
     <div
-      className={`card card-face ${red ? 'card-red' : 'card-black'} card-${card.suit} ${small ? 'card-small' : ''} ${flipping ? 'card-flip-in' : ''} ${glow ? `card--${glow}` : ''}`}
-      style={flipping ? { animationDelay: `${animDelay}ms` } : undefined}
-      onAnimationEnd={() => setFlipping(false)}
+      ref={ref}
+      className={`card card-face ${red ? 'card-red' : 'card-black'} card-${card.suit} ${small ? 'card-small' : ''} ${glow ? `card--${glow}` : ''}`}
     >
       <span className="card-corner card-tl">{rank}<br />{symbol}</span>
       <span className="card-center">{symbol}</span>

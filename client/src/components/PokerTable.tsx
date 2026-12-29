@@ -17,7 +17,7 @@ import { guideFor, type GuideId } from '../learning/positionGuide';
 import { seatLimp } from '../learning/limping';
 import { glowFor, showdownWinnerIds, winningCardKeys } from '../learning/winningCards';
 import { runoutHands, winLabels } from '../learning/winChance';
-import { useChipMotion } from '../animation/useChipMotion';
+import { useTableMotion } from '../animation/useTableMotion';
 import { DEFAULT_ASPECT, seatSpots, type BetLimits } from '../layout/tableLayout';
 import { COMPACT_QUERY, PORTRAIT_QUERY, useMediaQuery } from '../layout/useMediaQuery';
 
@@ -134,8 +134,8 @@ export function PokerTable({ state, seenSeq, handHistory, settings, onSettingsCh
   const drawOrder = spots.map((_, i) => i).sort((a, b) => spots[a].seat.y - spots[b].seat.y);
   const pot = totalPot(state);
 
-  const chipLayerRef = useRef<HTMLDivElement>(null);
-  useChipMotion(state, seenSeq, feltRef, chipLayerRef, id =>
+  const motionLayerRef = useRef<HTMLDivElement>(null);
+  useTableMotion(state, seenSeq, feltRef, motionLayerRef, id =>
     (compact && id === state.myPlayerId ? null : spots[state.players.findIndex(p => p.id === id)].bet));
 
   const headsUp = state.players.length === 2;
@@ -248,7 +248,7 @@ export function PokerTable({ state, seenSeq, handHistory, settings, onSettingsCh
           {fmtChips(player.bet)}
         </div>
       ))}
-      <div className="chip-layer" ref={chipLayerRef} aria-hidden="true" />
+      <div className="motion-layer" ref={motionLayerRef} aria-hidden="true" />
     </div>
   );
 

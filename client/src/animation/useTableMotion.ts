@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { GameState } from '@poker/shared';
 import { chipMoves } from './chipMoves';
+import { dealMoves } from './dealMoves';
+import { flipCard } from './flipCard';
+import { motionAllowed } from './motion';
 
 /** A spot on the felt, in pixels from its top left corner */
 interface Spot { x: number; y: number }
@@ -38,17 +41,38 @@ function slide(layer: HTMLElement, from: Spot, to: Spot, amount: number, delay: 
   animation.onfinish = animation.oncancel = () => chip.remove();
 }
 
+/** Fly a face-down card from the dealer to where `card` lies, which stays hidden until then */
+function dealCard(layer: HTMLElement, from: Spot, card: HTMLElement, to: Spot, delay: number, duration: number) {
+  const flying = document.createElement('div');
+  flying.className = 'card card-back card-flying';
+  flying.style.left = `${to.x}px`;
+  flying.style.top = `${to.y}px`;
+  flying.style.width = `${card.offsetWidth}px`;
+  flying.style.height = `${card.offsetHeight}px`;
+  layer.append(flying);
+  const animation = flying.animate(
+    [
+      { transform: `translate(calc(-50% + ${from.x - to.x}px), calc(-50% + ${from.y - to.y}px)) rotate(-40deg) scale(0.6)`, opacity: 1 },
+      { transform: 'translate(-50%, -50%)', opacity: 1 },
+    ],
+    { delay, duration, easing: 'cubic-bezier(0.2, 0.6, 0.3, 1)', fill: 'forwards' },
+  );
+  animation.onfinish = animation.oncancel = () => flying.remove();
+  card.animate([{ opacity: 0 }, { opacity: 0 }], { duration: delay + duration });
+}
+
 /**
- * Slides chips as events come in: a bet out from its seat, the bets into the pot at the end
+ * Moves cards and chips as events come in. Cards fly from the dealer to each seat, and yours
+ * then turn over. Chips slide: a bet out from its seat, the bets into the pot at the end
  * of a street, and the pot to whoever won it.
  *
- * It draws straight into `layer` rather than through React state: the chips are decoration
- * that comes and goes on its own, and the table underneath always shows the true state.
+ * It draws straight into `layer` rather than through React state: these are decorations
+ * that come and go on their own, and the table underneath always shows the true state.
  *
  * @param seenSeq events up to this number were already over when we (re)connected
  * @param betSpot where a player's bet sits, or null when it's beside their name (phones)
  */
-export function useChipMotion(
+export function useTableMotion(
   state: GameState,
   seenSeq: number,
   feltRef: RefObject<HTMLElement | null>,
@@ -63,13 +87,30 @@ export function useChipMotion(
     lastSeq.current = Math.max(after, state.events.at(-1)?.seq ?? 0);
 
     const felt = feltRef.current, layer = layerRef.current;
-    if (!felt || !layer || fresh.length === 0 || document.hidden) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!felt || !layer || fresh.length === 0 || !motionAllowed()) return;
+    const seatOf = (id: string) =>
+      [...felt.querySelectorAll('[data-seat]')].find(el => el.getAttribute('data-seat') === id);
+    const plateOf = (id: string) => middleOf(seatOf(id)?.querySelector('.player-info'), felt);
+
+    const deal = dealMoves(fresh);
+    const dealer = deal && plateOf(deal.dealerId);
+    if (deal && dealer) {
+      for (const { playerId, card, delay, duration } of deal.cards) {
+        const el = seatOf(playerId)?.querySelectorAll<HTMLElement>('.player-cards .card')[card];
+        const to = middleOf(el, felt);
+        if (el && to) dealCard(layer, dealer, el, to, delay, duration);
+      }
+      // Yours arrive face down, and turn over once you have both
+      const mine = deal.cards.filter(c => c.playerId === state.myPlayerId).at(-1);
+      if (mine) {
+        seatOf(mine.playerId)?.querySelectorAll<HTMLElement>('.player-cards .card-face')
+          .forEach(el => flipCard(el, mine.delay + mine.duration));
+      }
+    }
 
     const pot = middleOf(felt.querySelector('.pot-display'), felt);
     for (const move of chipMoves(fresh)) {
-      const seatEl = [...felt.querySelectorAll('[data-seat]')].find(el => el.getAttribute('data-seat') === move.playerId);
-      const seat = middleOf(seatEl?.querySelector('.player-info'), felt);
+      const seat = plateOf(move.playerId);
       if (!seat || !pot) continue;
       const spot = betSpot(move.playerId);
       const bet = spot ? { x: (spot.x / 100) * felt.clientWidth, y: (spot.y / 100) * felt.clientHeight } : seat;
